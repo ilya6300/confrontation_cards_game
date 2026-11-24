@@ -25,18 +25,18 @@ export const CardSwapModal: React.FC<CardSwapModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#05070a]/88 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="relative w-full max-w-2xl steel-plate border-[#584566] rounded-[6px] p-5 sm:p-6 flex flex-col items-center text-center">
+    <div className="fixed inset-0 z-50 bg-[#05070a]/88 backdrop-blur-md flex items-center justify-center p-4 landscape-sm:p-2">
+      <div className="relative w-full max-w-2xl max-h-[92dvh] overflow-y-auto steel-scrollbar steel-plate border-[#584566] rounded-[6px] p-5 sm:p-6 landscape-sm:p-3.5 flex flex-col items-center text-center">
         <CornerRivets tone="dark" />
 
-        <div className="w-11 h-11 btn-chamfer-sm steel-recessed border-[#7a4b94] flex items-center justify-center text-[#c780e8] mb-3 shadow-lg">
+        <div className="w-11 h-11 landscape-sm:hidden btn-chamfer-sm steel-recessed border-[#7a4b94] flex items-center justify-center text-[#c780e8] mb-3 shadow-lg">
           <Sparkles className="w-5 h-5" />
         </div>
 
-        <h2 className="font-display text-lg sm:text-xl font-semibold text-[#efe5d7] uppercase tracking-[0.08em] mb-1">
+        <h2 className="font-display text-lg sm:text-xl landscape-sm:text-base font-semibold text-[#efe5d7] uppercase tracking-[0.08em] mb-1">
           {title}
         </h2>
-        <p className="text-xs text-[#bcc5cf] max-w-md mb-4 leading-relaxed">
+        <p className="text-xs text-[#bcc5cf] max-w-md mb-4 landscape-sm:mb-2 leading-relaxed">
           {description}
         </p>
 
@@ -46,10 +46,10 @@ export const CardSwapModal: React.FC<CardSwapModalProps> = ({
           </div>
         ) : (
           <div className="w-full">
-            <div className="text-[11px] font-display font-semibold text-[#9ea8b4] uppercase tracking-[0.12em] mb-2">
+            <div className="text-[11px] font-display font-semibold text-[#9ea8b4] uppercase tracking-[0.12em] mb-2 landscape-sm:mb-1">
               Выберите карту
             </div>
-            <div className="steel-recessed steel-scrollbar rounded-[4px] flex flex-wrap gap-3 justify-center max-h-[52vh] overflow-y-auto p-3.5">
+            <div className="steel-recessed steel-scrollbar rounded-[4px] flex flex-wrap gap-3 justify-center max-h-[52vh] landscape-sm:max-h-[46dvh] overflow-y-auto p-3.5 landscape-sm:p-2">
               {cards.map((card) => (
                 <div
                   key={card.id}
@@ -66,7 +66,7 @@ export const CardSwapModal: React.FC<CardSwapModalProps> = ({
           </div>
         )}
 
-        <div className="mt-5 flex gap-3">
+        <div className="mt-5 landscape-sm:mt-3 flex gap-3">
           <GameButton
             variant="secondary"
             size="md"

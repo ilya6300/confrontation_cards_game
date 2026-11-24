@@ -3,6 +3,8 @@ import { CardDefinition } from '../types/game';
 import { getCardById } from '../data/cards';
 import {
   Shield,
+  ShieldAlert,
+  Wind,
   ZapOff,
   Ban,
   Skull,
@@ -12,8 +14,10 @@ import {
   ChevronUp,
   ChevronDown,
   RotateCcw,
+  BrainCircuit,
 } from 'lucide-react';
 import { RESISTANCE_CARD_BACK, DARK_SIDE_CARD_BACK } from '../data/cardBacks';
+import { CardArtSyncOverlay } from './CardArtSyncOverlay';
 
 export interface CombatCallout {
   key: string;
@@ -45,6 +49,9 @@ interface CardViewProps {
   isInspected?: boolean;
   currentRank?: number;
   currentInitiative?: number;
+  currentArmor?: number;
+  currentDodge?: number;
+  isHypnotized?: boolean;
   protectedAgainst?: string[];
   onClick?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
@@ -59,16 +66,12 @@ interface CardViewProps {
 const THREAT_SHORT: Record<string, string> = {
   magic: 'Закл.',
   virus: 'Вирус',
-  technology: 'Техн.',
-  incorporeal: 'Беспл.',
   creature: 'Сущ.',
 };
 
 const THREAT_FULL: Record<string, string> = {
   magic: 'Защита от заклинаний',
   virus: 'Защита от вируса',
-  technology: 'Защита от техники',
-  incorporeal: 'Защита от бесплотных',
   creature: 'Защита от существ',
 };
 
@@ -80,7 +83,7 @@ const CALLOUT_STYLES: Record<CombatCallout['tone'], string> = {
   info: 'bg-[#18212b]/95 border-[#7fb6cc] text-[#e5f3f8] shadow-[0_0_14px_rgba(125,211,252,0.5)]',
 };
 
-export const CardView: React.FC<CardViewProps> = ({
+export const CardView: React.FC<CardViewProps> = React.memo(({
   card,
   isFaceDown = false,
   isFlippingReveal = false,
@@ -103,6 +106,10 @@ export const CardView: React.FC<CardViewProps> = ({
   isRevealed = false,
   isInspected = false,
   currentRank,
+  currentInitiative,
+  currentArmor,
+  currentDodge,
+  isHypnotized = false,
   protectedAgainst = [],
   onClick,
   onContextMenu,
@@ -116,18 +123,34 @@ export const CardView: React.FC<CardViewProps> = ({
   const isRankReduced = currentRank !== undefined && currentRank < card.rank;
   const isResistance = card.side === 'resistance';
   const backImg = isResistance ? RESISTANCE_CARD_BACK : DARK_SIDE_CARD_BACK;
-  const frontImage = getCardById(card.id)?.image ?? card.image;
+  const canonicalCard = getCardById(card.id) ?? card;
+  const frontImage = canonicalCard.image ?? card.image;
+
+  const displayInitiative =
+    currentInitiative !== undefined ? currentInitiative : canonicalCard.initiative;
+  const isInitiativeReduced =
+    currentInitiative !== undefined && currentInitiative < canonicalCard.initiative;
+
+  const canonicalArmor = canonicalCard.armor ?? 0;
+  const displayArmor = currentArmor !== undefined ? currentArmor : (card.armor ?? 0);
+  const isArmorTemporarilyStripped =
+    canonicalArmor > 0 && displayArmor === 0 && (card.armor ?? 0) > 0;
+  const isArmorDamaged = canonicalArmor > 0 && displayArmor < canonicalArmor;
+  const showArmorBadge = canonicalArmor > 0 || displayArmor > 0;
+
+  const canonicalDodge = canonicalCard.dodge ?? 0;
+  const displayDodge = currentDodge !== undefined ? currentDodge : (card.dodge ?? 0);
+  const isDodgeStripped = canonicalDodge > 0 && displayDodge <= 0;
+  const showDodgeBadge = canonicalDodge > 0 || displayDodge > 0;
 
   // Unified height-driven responsive sizing; exact 811/1142 aspect ratio for BOTH fronts and backs (zero jump on flip)
   const heightVarClasses: Record<NonNullable<CardViewProps['size']>, string> = {
-    sm: '[--card-h:196px] sm:[--card-h:224px]',
-    md: '[--card-h:236px] sm:[--card-h:272px]',
-    lg: '[--card-h:310px] sm:[--card-h:360px]',
-    hand: '[--card-h:clamp(138px,22.5dvh,176px)] sm:[--card-h:clamp(182px,28dvh,258px)] lg:[--card-h:clamp(200px,30dvh,290px)]',
-    hand_compact:
-      '[--card-h:clamp(98px,14.5dvh,124px)] sm:[--card-h:clamp(104px,14dvh,160px)]',
-    battle:
-      '[--card-h:clamp(124px,19.5dvh,152px)] sm:[--card-h:clamp(148px,21.5dvh,244px)]',
+    sm: 'card-dim-sm',
+    md: 'card-dim-md',
+    lg: 'card-dim-lg',
+    hand: 'card-dim-hand',
+    hand_compact: 'card-dim-hand-compact',
+    battle: 'card-dim-battle',
   };
 
   const sizeHeightVar = heightVarClasses[size];
@@ -153,6 +176,8 @@ export const CardView: React.FC<CardViewProps> = ({
           src={backImg}
           alt={isResistance ? 'Рубашка Сопротивления' : 'Рубашка Тёмной стороны'}
           referrerPolicy="no-referrer"
+          loading="eager"
+          decoding="async"
           className="absolute inset-0 w-full h-full object-cover block pointer-events-none select-none"
           draggable={false}
         />
@@ -199,19 +224,25 @@ export const CardView: React.FC<CardViewProps> = ({
 
   const frontFaceContent = (
     <>
-      {/* Full-Card PNG Artwork (native aspect ratio preserved without distortion) */}
+      {/* Full-Card Artwork (native aspect ratio preserved, rounded bezel corners clipped cleanly) */}
       <img
         src={frontImage}
         alt={card.name}
         referrerPolicy="no-referrer"
+        loading="eager"
+        decoding="async"
         draggable={false}
-        className={`absolute inset-0 w-full h-full object-contain block pointer-events-none select-none transition-[filter,opacity] duration-200 ${
+        className={`absolute inset-0 w-full h-full object-contain block pointer-events-none select-none rounded-[7.5%/5.3%] transition-[filter,opacity] duration-200 ${
           isDestroyed || isEvacuated
             ? 'opacity-55 grayscale-[78%] contrast-90'
             : isTurnCompleted && !isCurrentActor && !roundEndFate && size === 'battle'
             ? 'brightness-[0.86]'
             : ''
         }`}
+      />
+      <CardArtSyncOverlay
+        card={canonicalCard}
+        muted={isDestroyed || isEvacuated}
       />
 
       {/* Subtle Brushed Metallic Sheen on Hover (hand / catalog / battle cards) */}
@@ -253,6 +284,14 @@ export const CardView: React.FC<CardViewProps> = ({
         />
       )}
 
+      {/* Hypnosis Mind-Control Perimeter Glow */}
+      {isHypnotized && !isDestroyed && !isEvacuated && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-[1px] rounded-[11px] ring-2 ring-[#f43f5e]/85 shadow-[inset_0_0_20px_rgba(244,63,94,0.34),0_0_14px_rgba(244,63,94,0.45)] z-15"
+        />
+      )}
+
       {/* Live Reduced Rank Indicator (recessed glowing LED override) */}
       {isRankReduced && (
         <div
@@ -264,11 +303,77 @@ export const CardView: React.FC<CardViewProps> = ({
         </div>
       )}
 
+      {/* Live Reduced Initiative Indicator (top-right glowing LED override) */}
+      {isInitiativeReduced && !isDestroyed && !isEvacuated && !onQuickInspect && (
+        <div
+          title={`Инициатива снижена: ${displayInitiative} (базовая ${canonicalCard.initiative})`}
+          className="absolute top-[3.5%] right-[5%] z-30 flex items-center justify-center gap-0.5 rounded-[3px] bg-[#2a121b]/95 border border-[#fb7185] text-[#fecdd3] font-led font-extrabold px-1.5 py-0.5 text-[10px] sm:text-xs shadow-[0_0_12px_rgba(244,63,94,0.75)] pointer-events-none"
+        >
+          <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[3]" />
+          <span className="tabular-nums">{displayInitiative}</span>
+        </div>
+      )}
+
+      {/* Compact Live Armor & Dodge Tactical Badges (positioned inside lower artwork corners) */}
+      {(showArmorBadge || showDodgeBadge) && !isDestroyed && !isEvacuated && (
+        <div className="pointer-events-none absolute bottom-[31.2%] left-[9.5%] right-[9.5%] z-20 flex items-center justify-between gap-1">
+          {showArmorBadge ? (
+            <span
+              title={
+                displayArmor > 0
+                  ? isArmorDamaged
+                    ? `Броня повреждена: ${displayArmor} из ${canonicalArmor} (навсегда в этой партии)`
+                    : `Броня: ${displayArmor} — обычный удар снимает 1 броню`
+                  : isArmorTemporarilyStripped
+                  ? `Броня временно снята до конца боя (0/${canonicalArmor})`
+                  : `Броня полностью пробита (0/${canonicalArmor}) — уязвима к обычным атакам`
+              }
+              className={`inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-[3px] border font-led font-bold text-[9px] sm:text-[10px] leading-tight tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.92)] ${
+                displayArmor === 0
+                  ? 'bg-[#281012]/94 border-[#d64a42] text-[#fca5a5]'
+                  : isArmorDamaged
+                  ? 'bg-[#2a1a0d]/94 border-[#e5923e] text-[#fde68a]'
+                  : 'bg-[#111922]/92 border-[#d49a45]/85 text-[#f7dca8]'
+              }`}
+            >
+              {isArmorDamaged ? (
+                <ShieldAlert className="w-2.5 h-2.5 shrink-0" />
+              ) : (
+                <Shield className="w-2.5 h-2.5 shrink-0" />
+              )}
+              <span>
+                {isArmorDamaged ? `${displayArmor}/${canonicalArmor}` : displayArmor}
+              </span>
+            </span>
+          ) : (
+            <span />
+          )}
+
+          {showDodgeBadge && (
+            <span
+              title={
+                displayDodge > 0
+                  ? `Уворот: ${displayDodge}% от обычных атак`
+                  : 'Уворот снят (0%) — карта не может уклоняться'
+              }
+              className={`inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-[3px] border font-led font-bold text-[9px] sm:text-[10px] leading-tight tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.92)] ${
+                isDodgeStripped
+                  ? 'bg-[#1c1614]/92 border-[#756861] text-[#b8aca4] line-through'
+                  : 'bg-[#1b1229]/92 border-[#9f75e8]/85 text-[#e9d5ff]'
+              }`}
+            >
+              <Wind className="w-2.5 h-2.5 shrink-0" />
+              <span>{displayDodge}%</span>
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Battle Initiative Order Badge (#1..#6) */}
       {turnOrderNumber !== undefined && size === 'battle' && (
         <div
           title={`Порядок хода в бою: #${turnOrderNumber}`}
-          className={`pointer-events-none absolute -top-2 -left-2 z-40 w-5 h-5 sm:w-6 sm:h-6 btn-chamfer-sm flex items-center justify-center font-led font-extrabold text-[10px] sm:text-[11px] tabular-nums shadow-[0_4px_10px_rgba(0,0,0,0.9)] border ${
+          className={`pointer-events-none absolute -top-2 -left-2 landscape-sm:-top-1.5 landscape-sm:-left-1.5 z-40 w-5 h-5 sm:w-6 sm:h-6 landscape-sm:w-4 landscape-sm:h-4 btn-chamfer-sm flex items-center justify-center font-led font-extrabold text-[10px] sm:text-[11px] landscape-sm:text-[9px] tabular-nums shadow-[0_4px_10px_rgba(0,0,0,0.9)] border ${
             isCurrentActor
               ? isResistance
                 ? 'bg-[#174657] border-[#8ce2fa] text-[#effcff]'
@@ -314,7 +419,7 @@ export const CardView: React.FC<CardViewProps> = ({
       )}
 
       {/* Non-Obstructive Right-Edge Tactical Status Rail (never covers bottom description text) */}
-      {(protectedAgainst.length > 0 || isDisabled || isCancelled) &&
+      {(protectedAgainst.length > 0 || isDisabled || isCancelled || isHypnotized) &&
         !isDestroyed &&
         !isEvacuated && (
           <div className="absolute -right-1.5 top-[22%] flex flex-col gap-1 z-30 pointer-events-none">
@@ -328,9 +433,18 @@ export const CardView: React.FC<CardViewProps> = ({
                 <span className="hidden sm:inline">{THREAT_SHORT[threat] ?? 'Щит'}</span>
               </span>
             ))}
+            {isHypnotized && (
+              <span
+                title="Под гипнозом — на своём ходу атакует союзников"
+                className="bg-[#340d1b]/95 text-[#ffd9e2] border border-[#f43f5e] rounded-[3px] px-1 py-0.5 text-[9px] flex items-center gap-0.5 shadow-[0_3px_10px_rgba(0,0,0,0.9)] font-semibold leading-none"
+              >
+                <BrainCircuit className="w-2.5 h-2.5 text-[#fb7185] shrink-0" />
+                <span className="hidden sm:inline">Гипноз</span>
+              </span>
+            )}
             {isDisabled && (
               <span
-                title="Карта отключена — пропустит ход"
+                title="Карта отключена — пропустит ход и не может уклоняться"
                 className="bg-[#29170d]/95 text-[#f7dec6] border border-[#e08241] rounded-[3px] px-1 py-0.5 text-[9px] flex items-center gap-0.5 shadow-[0_3px_10px_rgba(0,0,0,0.9)] font-semibold leading-none"
               >
                 <ZapOff className="w-2.5 h-2.5 text-[#f09a59] shrink-0" />
@@ -384,7 +498,7 @@ export const CardView: React.FC<CardViewProps> = ({
         <div className="absolute inset-0.5 rounded-xl border-2 border-[#6dd0e0] bg-[#5bc4d6]/20 pointer-events-none z-40 animate-shield-pulse" />
       )}
 
-      {/* Floating Combat Callout Label (-1 РАНГ / ЗАЩИТА / БЛОК / УНИЧТОЖЕН / ВОСКРЕШЁН) */}
+      {/* Floating Combat Callout Label */}
       {combatCallout && (
         <div
           key={combatCallout.key}
@@ -394,7 +508,7 @@ export const CardView: React.FC<CardViewProps> = ({
         </div>
       )}
 
-      {/* Round-End Fate Mini Tag (surviving card returning to hand vs single-use going to discard) */}
+      {/* Round-End Fate Mini Tag */}
       {roundEndFate === 'survive' && !isDestroyed && !isEvacuated && (
         <div className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 z-30 px-2 py-[2px] rounded-[3px] bg-[#0c2418]/95 border border-[#4ade80]/80 text-[#bbf7d0] font-display text-[10px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap shadow-md flex items-center gap-1">
           <RotateCcw className="w-2.5 h-2.5" />
@@ -452,7 +566,7 @@ export const CardView: React.FC<CardViewProps> = ({
           className="relative w-full h-full card-flip-inner animate-card-flip-reveal"
         >
           {/* Front side */}
-          <div className="absolute inset-0 card-face-hidden">
+          <div className="absolute inset-0 card-face-hidden card-art-container">
             {frontFaceContent}
           </div>
           {/* Back side (rotated 180deg, visible during first half of flip) */}
@@ -464,6 +578,8 @@ export const CardView: React.FC<CardViewProps> = ({
               src={backImg}
               alt=""
               referrerPolicy="no-referrer"
+              loading="eager"
+              decoding="async"
               className="w-full h-full object-cover block pointer-events-none select-none"
               draggable={false}
             />
@@ -480,9 +596,9 @@ export const CardView: React.FC<CardViewProps> = ({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       style={activeAnimationStyle}
-      className={`group/card relative ${cardDimClass} shrink-0 select-none cursor-pointer transition-transform duration-200 ease-out overflow-visible ${stateHighlightClass} ${hitAnimationClass} ${className}`}
+      className={`group/card card-art-container relative ${cardDimClass} shrink-0 select-none cursor-pointer transition-transform duration-200 ease-out overflow-visible ${stateHighlightClass} ${hitAnimationClass} ${className}`}
     >
       {frontFaceContent}
     </div>
   );
-};
+});

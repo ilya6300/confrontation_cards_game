@@ -9,8 +9,10 @@ import coldCalculationImg from '../assets/cards/Resistance/cold_calculation.png'
 import droneSquadImg from '../assets/cards/Resistance/drone_squad.png';
 import engineerImg from '../assets/cards/Resistance/engineer.png';
 import evacuationImg from '../assets/cards/Resistance/evacuation.png';
+import jammerImg from '../assets/images/electro_trap_cutout.png';
 import medicImg from '../assets/cards/Resistance/medic.png';
-import policemanImg from '../assets/cards/Resistance/policeman.png';
+import pickupTruckImg from '../assets/images/pickup_machine_gun_cutout.png';
+import policemanImg from '../assets/images/policeman_cutout.png';
 import prayerImg from '../assets/cards/Resistance/prayer.png';
 import priestImg from '../assets/cards/Resistance/priest.png';
 import progressiveScienceImg from '../assets/cards/Resistance/progressive_science.png';
@@ -18,7 +20,10 @@ import reservesImg from '../assets/cards/Resistance/reserves.png';
 import scientistImg from '../assets/cards/Resistance/scientist.png';
 import seerImg from '../assets/cards/Resistance/seer.png';
 import sniperImg from '../assets/cards/Resistance/sniper.png';
-import warMachinesImg from '../assets/cards/Resistance/war_machines.png';
+import tankImg from '../assets/images/tank_unit_cutout.png';
+import jetAviationImg from '../assets/images/jet_aviation_cutout.png';
+import heliAviationImg from '../assets/images/heli_aviation_cutout.png';
+import flashbangImg from '../assets/images/flashbang_cutout.png';
 import warRobotsImg from '../assets/cards/Resistance/war_robots.png';
 
 // Dark Side card artwork
@@ -38,32 +43,36 @@ import oldWizardImg from '../assets/cards/Dark_Side/old_wizard.png';
 import parasiteImg from '../assets/cards/Dark_Side/parasite.png';
 import plagueImg from '../assets/cards/Dark_Side/plague.png';
 import rabidDogsImg from '../assets/cards/Dark_Side/rabid_dogs.png';
-import terribleDiseaseImg from '../assets/cards/Dark_Side/terrible_disease.png';
+import terribleDiseaseImg from '../assets/images/terrible_disease_cutout.png';
+import stoneGolemImg from '../assets/images/stone_golem_cutout.png';
 import vampireImg from '../assets/cards/Dark_Side/vampire.png';
+import witchImg from '../assets/images/witch_dark_cutout.png';
+import darkVeilImg from '../assets/images/dark_veil_cutout.png';
+import energyStormImg from '../assets/images/energy_storm_cutout.png';
+import hypnosisImg from '../assets/images/hypnosis_cutout.png';
+import greatTerrorImg from '../assets/images/great_terror_cutout.png';
 import zombieImg from '../assets/cards/Dark_Side/zombie.png';
 
 export type { CardDefinition, CardType, CardSide };
 
 export const CARD_TYPE_NAMES: Record<CardType, string> = {
-  technology: 'Техника',
   creature: 'Существо',
-  incorporeal: 'Бесплотное',
   magic: 'Заклинание',
   virus: 'Вирус',
 };
 
 export const ALL_CARDS: CardDefinition[] = [
   // -------------------------------------------------------------
-  // СОПРОТИВЛЕНИЕ (Resistance) - 17 карт в колоде + 2 скрытые карты
+  // СОПРОТИВЛЕНИЕ (Resistance) - 22 карты в колоде + 2 скрытые карты
   // -------------------------------------------------------------
   {
     id: 'army',
     name: 'Армия',
     side: 'resistance',
     type: 'creature',
-    rank: 7,
+    rank: 6,
     initiative: 90,
-    description: 'Уничтожает всех существ противника с рангом 5 и ниже.',
+    description: 'Уничтожает до 2 существ противника с рангом 5 и ниже (по наивысшему рангу).',
     icon: 'army',
     image: armyImg,
     effects: [
@@ -73,8 +82,10 @@ export const ALL_CARDS: CardDefinition[] = [
           side: 'enemy',
           types: ['creature'],
           maxRank: 5,
+          limit: 2,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает всех существ противника с рангом ≤ 5',
+        description: 'Уничтожает до 2 существ противника с рангом ≤ 5 (по наивысшему рангу)',
       },
     ],
   },
@@ -83,9 +94,9 @@ export const ALL_CARDS: CardDefinition[] = [
     name: 'Боевая церковь',
     side: 'resistance',
     type: 'creature',
-    rank: 8,
+    rank: 5,
     initiative: 105,
-    description: 'Уничтожает всех бесплотных и существ противника с рангом 5 и ниже. Блокирует Старого колдуна и Демона.',
+    description: 'Уничтожает до 2 врагов (с уворотом или с рангом ≤ 5) по наивысшему рангу, игнорируя уворот. Блокирует Колдуна и Демона.',
     icon: 'church',
     image: battleChurchImg,
     effects: [
@@ -101,42 +112,50 @@ export const ALL_CARDS: CardDefinition[] = [
       },
       {
         action: 'destroy',
+        ignoreDodge: true,
+        combinedTargets: [
+          {
+            side: 'enemy',
+            types: ['creature'],
+            hasDodge: true,
+          },
+          {
+            side: 'enemy',
+            types: ['creature'],
+            maxRank: 5,
+          },
+        ],
         target: {
-          side: 'enemy',
-          types: ['incorporeal'],
+          limit: 2,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает всех бесплотных существ противника',
-      },
-      {
-        action: 'destroy',
-        target: {
-          side: 'enemy',
-          types: ['creature'],
-          maxRank: 5,
-        },
-        description: 'Уничтожает всех существ противника с рангом ≤ 5',
+        description: 'Уничтожает до 2 врагов (существ с уворотом или с рангом ≤ 5) по наивысшему рангу, игнорируя уворот',
       },
     ],
   },
   {
-    id: 'war_machines',
-    name: 'Боевые машины',
+    id: 'tank',
+    name: 'Танк',
     side: 'resistance',
-    type: 'technology',
-    rank: 1,
-    initiative: 130,
-    description: 'Уничтожает всех существ противника с рангом 6 и ниже.',
-    icon: 'war_machines',
-    image: warMachinesImg,
+    type: 'creature',
+    rank: 6,
+    initiative: 105,
+    armor: 1,
+    description: 'Броня 1. Уничтожает 1 существо противника с рангом 7 и ниже, игнорируя броню.',
+    icon: 'tank',
+    image: tankImg,
     effects: [
       {
         action: 'destroy',
+        ignoreArmor: true,
         target: {
           side: 'enemy',
           types: ['creature'],
-          maxRank: 6,
+          maxRank: 7,
+          limit: 1,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает всех существ противника с рангом ≤ 6',
+        description: 'Уничтожает 1 существо противника с рангом ≤ 7, игнорируя броню',
       },
     ],
   },
@@ -144,20 +163,24 @@ export const ALL_CARDS: CardDefinition[] = [
     id: 'war_robots',
     name: 'Боевые роботы',
     side: 'resistance',
-    type: 'technology',
-    rank: 2,
+    type: 'creature',
+    rank: 8,
     initiative: 75,
-    description: 'Уничтожает всех существ противника.',
+    armor: 2,
+    description: 'Броня 2. Уничтожает 1 существо противника (по наивысшему рангу), игнорируя броню.',
     icon: 'war_robots',
     image: warRobotsImg,
     effects: [
       {
         action: 'destroy',
+        ignoreArmor: true,
         target: {
           side: 'enemy',
           types: ['creature'],
+          limit: 1,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает всех существ противника',
+        description: 'Уничтожает 1 существо противника (по наивысшему рангу), игнорируя броню',
       },
     ],
   },
@@ -166,7 +189,7 @@ export const ALL_CARDS: CardDefinition[] = [
     name: 'Инженер',
     side: 'resistance',
     type: 'creature',
-    rank: 1,
+    rank: 4,
     initiative: 205,
     description: 'Защищает все союзные карты от заклинаний.',
     icon: 'engineer',
@@ -189,7 +212,7 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'creature',
     rank: 1,
     initiative: 138,
-    description: 'Может эвакуировать одно союзное существо или технику с поля боя обратно в руку, либо ничего не делать.',
+    description: 'Может эвакуировать одно союзное существо с поля боя обратно в руку, либо ничего не делать.',
     icon: 'evacuation',
     image: evacuationImg,
     effects: [
@@ -197,9 +220,9 @@ export const ALL_CARDS: CardDefinition[] = [
         action: 'evacuate',
         target: {
           side: 'ally',
-          types: ['creature', 'technology'],
+          types: ['creature'],
         },
-        description: 'Эвакуирует одно союзное существо или технику с поля боя в руку',
+        description: 'Эвакуирует одно союзное существо с поля боя в руку',
       },
     ],
   },
@@ -210,7 +233,7 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'creature',
     rank: 4,
     initiative: 80,
-    description: 'Уничтожает всех существ противника с рангом 3 и ниже.',
+    description: 'Уничтожает до 2 существ противника с рангом 3 и ниже (по наивысшему рангу).',
     icon: 'policeman',
     image: policemanImg,
     effects: [
@@ -220,8 +243,10 @@ export const ALL_CARDS: CardDefinition[] = [
           side: 'enemy',
           types: ['creature'],
           maxRank: 3,
+          limit: 2,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает существ противника с рангом ≤ 3',
+        description: 'Уничтожает до 2 существ противника с рангом ≤ 3 (по наивысшему рангу)',
       },
     ],
   },
@@ -254,17 +279,21 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'creature',
     rank: 2,
     initiative: 170,
-    description: 'Уничтожает всех бесплотных существ противника.',
+    description: 'Уничтожает до 2 существ противника с уворотом (по наивысшему рангу), игнорируя уворот.',
     icon: 'priest',
     image: priestImg,
     effects: [
       {
         action: 'destroy',
+        ignoreDodge: true,
         target: {
           side: 'enemy',
-          types: ['incorporeal'],
+          types: ['creature'],
+          hasDodge: true,
+          limit: 2,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает всех бесплотных существ противника',
+        description: 'Уничтожает до 2 существ противника с уворотом (по наивысшему рангу), игнорируя уворот',
       },
     ],
   },
@@ -273,7 +302,7 @@ export const ALL_CARDS: CardDefinition[] = [
     name: 'Снайпер',
     side: 'resistance',
     type: 'creature',
-    rank: 6,
+    rank: 5,
     initiative: 290,
     description: 'Уничтожает одно существо противника с рангом 6 и ниже. Блокирует Старого колдуна.',
     icon: 'sniper',
@@ -304,7 +333,7 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'creature',
     rank: 1,
     initiative: 189,
-    description: 'Защищает союзных существ от заклинаний.',
+    description: 'Защищает союзных существ без брони от заклинаний.',
     icon: 'scientist',
     image: scientistImg,
     effects: [
@@ -313,9 +342,10 @@ export const ALL_CARDS: CardDefinition[] = [
         target: {
           side: 'ally',
           types: ['creature'],
+          maxArmor: 0,
         },
         protectAgainst: ['magic'],
-        description: 'Защищает союзных существ от заклинаний',
+        description: 'Защищает союзных существ без брони от заклинаний',
       },
     ],
   },
@@ -345,7 +375,7 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'magic',
     rank: 3,
     initiative: 104,
-    description: 'Уничтожает всех существ и всю технику на поле (своих и врагов), игнорируя защиту. Одноразово.',
+    description: 'Уничтожает всех существ на поле (своих и врагов), игнорируя защиту и броню. Одноразово.',
     icon: 'artillery',
     image: artilleryImg,
     isSingleUse: true,
@@ -359,16 +389,8 @@ export const ALL_CARDS: CardDefinition[] = [
           types: ['creature'],
         },
         ignoreProtection: true,
-        description: 'Уничтожает абсолютно всех существ (своих и чужих)',
-      },
-      {
-        action: 'destroy',
-        target: {
-          side: 'all',
-          types: ['technology'],
-        },
-        ignoreProtection: true,
-        description: 'Уничтожает абсолютно всю технику (свою и чужую)',
+        ignoreArmor: true,
+        description: 'Уничтожает абсолютно всех существ (своих и чужих), игнорируя защиту и броню',
       },
     ],
   },
@@ -398,6 +420,56 @@ export const ALL_CARDS: CardDefinition[] = [
     ],
   },
   {
+    id: 'jet_aviation',
+    name: 'Самолётная авиация',
+    side: 'resistance',
+    type: 'magic',
+    rank: 0,
+    initiative: 190,
+    description: 'Уничтожает 1 любое существо противника, игнорируя броню. Одноразовая.',
+    icon: 'jet_aviation',
+    image: jetAviationImg,
+    isSingleUse: true,
+    effects: [
+      {
+        action: 'destroy',
+        ignoreArmor: true,
+        target: {
+          side: 'enemy',
+          types: ['creature'],
+          limit: 1,
+          priority: 'highest_rank',
+        },
+        description: 'Уничтожает 1 любое существо противника, игнорируя броню',
+      },
+    ],
+  },
+  {
+    id: 'heli_aviation',
+    name: 'Вертолётная авиация',
+    side: 'resistance',
+    type: 'magic',
+    rank: 0,
+    initiative: 135,
+    description: 'Уничтожает 1 любое существо противника, игнорируя броню. Одноразовая.',
+    icon: 'heli_aviation',
+    image: heliAviationImg,
+    isSingleUse: true,
+    effects: [
+      {
+        action: 'destroy',
+        ignoreArmor: true,
+        target: {
+          side: 'enemy',
+          types: ['creature'],
+          limit: 1,
+          priority: 'highest_rank',
+        },
+        description: 'Уничтожает 1 любое существо противника, игнорируя броню',
+      },
+    ],
+  },
+  {
     id: 'call_reserves',
     name: 'Вызвать резервы',
     side: 'resistance',
@@ -423,7 +495,7 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'magic',
     rank: 0,
     initiative: 169,
-    description: 'Может подменить себя на любое существо или технику из руки, а может ничего не делать. Одноразовая.',
+    description: 'Может подменить себя на любое существо из руки, а может ничего не делать. Одноразовая.',
     icon: 'cold_calculation',
     image: coldCalculationImg,
     isSingleUse: true,
@@ -432,9 +504,9 @@ export const ALL_CARDS: CardDefinition[] = [
         action: 'replace',
         allowSelfReplace: true,
         replaceFilter: {
-          types: ['creature', 'technology'],
+          types: ['creature'],
         },
-        description: 'Подменяет себя на любое существо или технику из руки',
+        description: 'Подменяет себя на любое существо из руки',
       },
     ],
   },
@@ -443,9 +515,10 @@ export const ALL_CARDS: CardDefinition[] = [
     name: 'Медик',
     side: 'resistance',
     type: 'creature',
-    rank: 2,
+    rank: 1,
     initiative: 77,
-    description: 'Реанимирует случайное своё существо, которое уничтожено во время текущего боя.',
+    isSingleUse: true,
+    description: 'Реанимирует случайное своё существо, которое уничтожено во время текущего боя. Одноразовый.',
     icon: 'medic',
     image: medicImg,
     effects: [
@@ -460,24 +533,108 @@ export const ALL_CARDS: CardDefinition[] = [
     ],
   },
   {
+    id: 'pickup_truck',
+    name: 'Пикап с пулемётом',
+    side: 'resistance',
+    type: 'creature',
+    rank: 5,
+    initiative: 278,
+    description: 'Уничтожает 1 существо противника с рангом 4 и ниже.',
+    icon: 'pickup_truck',
+    image: pickupTruckImg,
+    effects: [
+      {
+        action: 'destroy',
+        target: {
+          side: 'enemy',
+          types: ['creature'],
+          maxRank: 4,
+          limit: 1,
+          priority: 'highest_rank',
+        },
+        description: 'Уничтожает 1 существо противника с рангом ≤ 4',
+      },
+    ],
+  },
+  {
+    id: 'jammer',
+    name: 'Электро-ловушка',
+    side: 'resistance',
+    type: 'creature',
+    rank: 3,
+    initiative: 148,
+    description: 'Отключает 1 неходившее заклинание или существо с уворотом и снимает с него уворот.',
+    icon: 'jammer',
+    image: jammerImg,
+    effects: [
+      {
+        action: 'disable',
+        stripDodge: true,
+        combinedTargets: [
+          {
+            side: 'enemy',
+            types: ['magic'],
+            onlyUnacted: true,
+          },
+          {
+            side: 'enemy',
+            types: ['creature'],
+            hasDodge: true,
+            onlyUnacted: true,
+          },
+        ],
+        target: {
+          limit: 1,
+          priority: 'highest_rank',
+        },
+        description: 'Отключает 1 неходившее заклинание или существо с уворотом противника (по наивысшему рангу) и снимает с него уворот',
+      },
+    ],
+  },
+  {
     id: 'prayer',
     name: 'Молитва',
     side: 'resistance',
     type: 'magic',
     rank: 0,
     initiative: 107,
-    description: 'Уничтожает всех бесплотных существ противника. Одноразовая.',
+    description: 'Уничтожает всех существ противника с уворотом, игнорируя уворот. Одноразовая.',
     icon: 'prayer',
     image: prayerImg,
     isSingleUse: true,
     effects: [
       {
         action: 'destroy',
+        ignoreDodge: true,
         target: {
           side: 'enemy',
-          types: ['incorporeal'],
+          types: ['creature'],
+          hasDodge: true,
         },
-        description: 'Уничтожает всех бесплотных существ противника',
+        description: 'Уничтожает всех существ противника с уворотом, игнорируя уворот',
+      },
+    ],
+  },
+  {
+    id: 'flashbang',
+    name: 'Светошумовая граната',
+    side: 'resistance',
+    type: 'magic',
+    rank: 3,
+    initiative: 165, // Выше, чем у Вампира (155)
+    description: 'Снижает инициативу всех существ противника на 30 до конца боя. Одноразово.',
+    icon: 'flashbang',
+    image: flashbangImg,
+    isSingleUse: true,
+    effects: [
+      {
+        action: 'reduce_initiative',
+        amount: 30,
+        target: {
+          side: 'enemy',
+          types: ['creature'],
+        },
+        description: 'Снижает инициативу всех существ противника на 30 до конца боя',
       },
     ],
   },
@@ -489,7 +646,7 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'creature',
     rank: 5,
     initiative: 18,
-    description: 'Уничтожает существ противника с рангом 5 и ниже. Нет в стартовой руке; после вызова, если выжила на поле боя, кладётся в руку и может быть сыграна снова.',
+    description: 'Уничтожает до 2 существ противника с рангом 5 и ниже (по наивысшему рангу). Нет в стартовой руке; после вызова, если выжила на поле боя, кладётся в руку и может быть сыграна снова.',
     icon: 'reserves',
     image: reservesImg,
     isHiddenSpell: true,
@@ -501,14 +658,16 @@ export const ALL_CARDS: CardDefinition[] = [
           side: 'enemy',
           types: ['creature'],
           maxRank: 5,
+          limit: 2,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает существ противника с рангом ≤ 5',
+        description: 'Уничтожает до 2 существ противника с рангом ≤ 5 (по наивысшему рангу)',
       },
     ],
   },
 
   // -------------------------------------------------------------
-  // ТЁМНАЯ СТОРОНА (Dark Side) - 17 карт в колоде + 2 скрытые карты
+  // ТЁМНАЯ СТОРОНА (Dark Side) - 23 карты в колоде + 2 скрытые карты
   // -------------------------------------------------------------
   {
     id: 'abnormal_lightning',
@@ -517,18 +676,20 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'magic',
     rank: 2,
     initiative: 201,
-    description: 'Уничтожает всю технику противника. Одноразово.',
+    description: 'Уничтожает всех существ противника с бронёй, игнорируя броню. Одноразово.',
     icon: 'lightning',
     image: abnormalLightningImg,
     isSingleUse: true,
     effects: [
       {
         action: 'destroy',
+        ignoreArmor: true,
         target: {
           side: 'enemy',
-          types: ['technology'],
+          types: ['creature'],
+          hasArmor: true,
         },
-        description: 'Уничтожает любую технику противника',
+        description: 'Уничтожает всех бронированных существ противника, игнорируя броню',
       },
     ],
   },
@@ -564,7 +725,7 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'creature',
     rank: 6,
     initiative: 155,
-    description: 'Уничтожает всех существ противника с рангом 6 и ниже.',
+    description: 'Уничтожает до 2 существ противника с рангом 6 и ниже (по наивысшему рангу).',
     icon: 'vampire',
     image: vampireImg,
     effects: [
@@ -574,8 +735,10 @@ export const ALL_CARDS: CardDefinition[] = [
           side: 'enemy',
           types: ['creature'],
           maxRank: 6,
+          limit: 2,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает всех существ противника с рангом ≤ 6',
+        description: 'Уничтожает до 2 существ противника с рангом ≤ 6 (по наивысшему рангу)',
       },
     ],
   },
@@ -586,26 +749,30 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'creature',
     rank: 8,
     initiative: 100,
-    description: 'Уничтожает всех существ противника любого ранга и технику противника 1-го ранга.',
+    description: 'Уничтожает до 2 врагов (существ без брони любого ранга и с бронёй с рангом ≤ 6) по наивысшему рангу.',
     icon: 'demon',
     image: demonImg,
     effects: [
       {
         action: 'destroy',
+        combinedTargets: [
+          {
+            side: 'enemy',
+            types: ['creature'],
+            maxArmor: 0,
+          },
+          {
+            side: 'enemy',
+            types: ['creature'],
+            hasArmor: true,
+            maxRank: 6,
+          },
+        ],
         target: {
-          side: 'enemy',
-          types: ['creature'],
+          limit: 2,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает всех существ противника любого ранга',
-      },
-      {
-        action: 'destroy',
-        target: {
-          side: 'enemy',
-          types: ['technology'],
-          exactRank: 1,
-        },
-        description: 'Уничтожает технику противника 1-го ранга',
+        description: 'Уничтожает до 2 врагов (существ без брони любого ранга и с бронёй с рангом ≤ 6) по наивысшему рангу',
       },
     ],
   },
@@ -616,7 +783,7 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'creature',
     rank: 3,
     initiative: 15,
-    description: 'Уничтожает всех существ противника с рангом 4 и ниже.',
+    description: 'Уничтожает до 2 существ противника с рангом 4 и ниже (по наивысшему рангу).',
     icon: 'zombie',
     image: zombieImg,
     effects: [
@@ -626,8 +793,10 @@ export const ALL_CARDS: CardDefinition[] = [
           side: 'enemy',
           types: ['creature'],
           maxRank: 4,
+          limit: 2,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает всех существ противника с рангом ≤ 4',
+        description: 'Уничтожает до 2 существ противника с рангом ≤ 4 (по наивысшему рангу)',
       },
     ],
   },
@@ -637,7 +806,7 @@ export const ALL_CARDS: CardDefinition[] = [
     side: 'dark_side',
     type: 'creature',
     rank: 2,
-    initiative: 80,
+    initiative: 88,
     description: 'Возвращает выбранное существо (ранг ≤ 6) из сброса в руку. Не погибает после воскрешения.',
     icon: 'necromancer',
     image: necromancerImg,
@@ -658,10 +827,11 @@ export const ALL_CARDS: CardDefinition[] = [
     id: 'ghost',
     name: 'Призрак',
     side: 'dark_side',
-    type: 'incorporeal',
-    rank: 0,
+    type: 'creature',
+    rank: 5,
     initiative: 111,
-    description: 'Уничтожает существ противника с рангом 5 и ниже, кроме Священника и Боевой церкви.',
+    dodge: 85,
+    description: 'Уворот 85%. Уничтожает до 2 существ противника с рангом 5 и ниже, кроме Священника и Боевой церкви.',
     icon: 'ghost',
     image: ghostImg,
     effects: [
@@ -672,8 +842,10 @@ export const ALL_CARDS: CardDefinition[] = [
           types: ['creature'],
           maxRank: 5,
           excludeCardIds: ['priest', 'battle_church'],
+          limit: 2,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает существ противника с рангом ≤ 5 (кроме Священника и Боевой церкви)',
+        description: 'Уничтожает до 2 существ противника с рангом ≤ 5 (по наивысшему рангу, кроме Священника и Боевой церкви)',
       },
     ],
   },
@@ -684,18 +856,19 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'virus',
     rank: 0,
     initiative: 80,
-    description: 'Уничтожает боевых роботов противника. Не блокируется защитой от заклинаний. Одноразово.',
+    description: 'Уничтожает боевых роботов противника, игнорируя броню и защиту от заклинаний. Одноразово.',
     icon: 'virus',
     image: hiddenVirusImg,
     isSingleUse: true,
     effects: [
       {
         action: 'destroy',
+        ignoreArmor: true,
         target: {
           side: 'enemy',
           cardIds: ['war_robots'],
         },
-        description: 'Уничтожает боевых роботов противника',
+        description: 'Уничтожает боевых роботов противника, игнорируя броню',
       },
     ],
   },
@@ -724,28 +897,21 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'magic',
     rank: 1,
     initiative: 40,
-    description: 'Уничтожает существ противника с рангом 6 и ниже и технику противника 1-го ранга. Одноразово.',
+    description: 'Поражает одно существо противника, игнорируя броню. Одноразово.',
     icon: 'disaster',
     image: naturalDisasterImg,
     isSingleUse: true,
     effects: [
       {
         action: 'destroy',
+        ignoreArmor: true,
         target: {
           side: 'enemy',
           types: ['creature'],
-          maxRank: 6,
+          limit: 1,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает существ противника с рангом ≤ 6',
-      },
-      {
-        action: 'destroy',
-        target: {
-          side: 'enemy',
-          types: ['technology'],
-          exactRank: 1,
-        },
-        description: 'Уничтожает технику противника 1-го ранга',
+        description: 'Уничтожает 1 существо противника (по наивысшему рангу), игнорируя броню',
       },
     ],
   },
@@ -756,11 +922,19 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'magic',
     rank: 1,
     initiative: 145,
-    description: 'Уменьшает ранг всех существ противника на 1. Одноразово.',
+    description: 'Отменяет защиту от заклинаний, наложенную Инженером и Учёным, и уменьшает ранг всех существ противника на 1. Одноразово.',
     icon: 'disease',
     image: terribleDiseaseImg,
     isSingleUse: true,
     effects: [
+      {
+        action: 'remove_protection',
+        removeProtectionFromCardIds: ['engineer', 'scientist'],
+        target: {
+          side: 'enemy',
+        },
+        description: 'Отменяет защиту от заклинаний, наложенную Инженером и Учёным',
+      },
       {
         action: 'reduce_rank',
         amount: 1,
@@ -842,20 +1016,22 @@ export const ALL_CARDS: CardDefinition[] = [
     side: 'dark_side',
     type: 'creature',
     rank: 2,
-    initiative: 82,
-    description: 'Уничтожает одну технику противника любого ранга.',
+    initiative: 133,
+    description: 'Уничтожает 1 существо противника с бронёй любого ранга, игнорируя броню.',
     icon: 'dark_sapper',
     image: darkSapperImg,
     effects: [
       {
         action: 'destroy',
+        ignoreArmor: true,
         target: {
           side: 'enemy',
-          types: ['technology'],
+          types: ['creature'],
+          hasArmor: true,
           limit: 1,
           priority: 'highest_rank',
         },
-        description: 'Уничтожает 1 технику противника любого ранга',
+        description: 'Уничтожает 1 бронированное существо противника любого ранга, игнорируя броню',
       },
     ],
   },
@@ -866,20 +1042,22 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'magic',
     rank: 0,
     initiative: 18,
-    description: 'Уничтожает одну технику противника любого ранга. Одноразовая.',
+    description: 'Уничтожает 1 существо противника с бронёй любого ранга, игнорируя броню. Одноразовая.',
     icon: 'ball_lightning',
     image: ballLightningImg,
     isSingleUse: true,
     effects: [
       {
         action: 'destroy',
+        ignoreArmor: true,
         target: {
           side: 'enemy',
-          types: ['technology'],
+          types: ['creature'],
+          hasArmor: true,
           limit: 1,
           priority: 'highest_rank',
         },
-        description: 'Уничтожает 1 технику противника любого ранга',
+        description: 'Уничтожает 1 бронированное существо противника любого ранга, игнорируя броню',
       },
     ],
   },
@@ -907,6 +1085,145 @@ export const ALL_CARDS: CardDefinition[] = [
       },
     ],
   },
+  {
+    id: 'stone_golem',
+    name: 'Каменный голем',
+    side: 'dark_side',
+    type: 'creature',
+    rank: 7,
+    initiative: 12,
+    armor: 1,
+    description: 'Броня 1. Уничтожает 1 существо противника с рангом 6 и ниже.',
+    icon: 'stone_golem',
+    image: stoneGolemImg,
+    effects: [
+      {
+        action: 'destroy',
+        target: {
+          side: 'enemy',
+          types: ['creature'],
+          maxRank: 6,
+          limit: 1,
+          priority: 'highest_rank',
+        },
+        description: 'Уничтожает 1 существо противника с рангом ≤ 6',
+      },
+    ],
+  },
+  {
+    id: 'witch',
+    name: 'Ведьма',
+    side: 'dark_side',
+    type: 'creature',
+    rank: 4,
+    initiative: 205,
+    description: 'Делает все союзные карты невидимыми (защищает от заклинаний).',
+    icon: 'witch',
+    image: witchImg,
+    effects: [
+      {
+        action: 'protect',
+        target: {
+          side: 'ally',
+        },
+        protectAgainst: ['magic'],
+        description: 'Делает все союзные карты невидимыми (защищает от заклинаний)',
+      },
+    ],
+  },
+  {
+    id: 'dark_veil',
+    name: 'Покров тьмы',
+    side: 'dark_side',
+    type: 'magic',
+    rank: 1,
+    initiative: 245,
+    description: 'Делает все союзные карты невидимыми (защищает от заклинаний). Одноразово.',
+    icon: 'dark_veil',
+    image: darkVeilImg,
+    isSingleUse: true,
+    effects: [
+      {
+        action: 'protect',
+        target: {
+          side: 'ally',
+        },
+        protectAgainst: ['magic'],
+        description: 'Делает все союзные карты невидимыми (защищает от заклинаний)',
+      },
+    ],
+  },
+  {
+    id: 'energy_storm',
+    name: 'Энергетический шторм',
+    side: 'dark_side',
+    type: 'magic',
+    rank: 2,
+    initiative: 190,
+    description: 'Снимает всю броню со всех существ противника до конца текущего боя. Одноразово.',
+    icon: 'energy_storm',
+    image: energyStormImg,
+    isSingleUse: true,
+    effects: [
+      {
+        action: 'strip_armor',
+        target: {
+          side: 'enemy',
+          types: ['creature'],
+          hasArmor: true,
+        },
+        description: 'Снимает всю броню со всех существ противника на время текущего боя',
+      },
+    ],
+  },
+  {
+    id: 'hypnosis',
+    name: 'Гипноз',
+    side: 'dark_side',
+    type: 'magic',
+    rank: 4,
+    initiative: 198,
+    description: 'Подчиняет существо противника с наименьшей инициативой — на своём ходу оно атакует союзников. Одноразово.',
+    icon: 'hypnosis',
+    image: hypnosisImg,
+    isSingleUse: true,
+    effects: [
+      {
+        action: 'hypnotize',
+        target: {
+          side: 'enemy',
+          types: ['creature'],
+          onlyUnacted: true,
+          limit: 1,
+          priority: 'lowest_initiative',
+        },
+        description: 'Подчиняет неходившее существо противника с наименьшей инициативой (не действует на заклинания)',
+      },
+    ],
+  },
+  {
+    id: 'great_terror',
+    name: 'Великий ужас',
+    side: 'dark_side',
+    type: 'magic',
+    rank: 3,
+    initiative: 165, // Выше, чем у Вампира (155)
+    description: 'Снижает инициативу всех существ противника на 30 до конца боя. Одноразово.',
+    icon: 'great_terror',
+    image: greatTerrorImg,
+    isSingleUse: true,
+    effects: [
+      {
+        action: 'reduce_initiative',
+        amount: 30,
+        target: {
+          side: 'enemy',
+          types: ['creature'],
+        },
+        description: 'Снижает инициативу всех существ противника на 30 до конца боя',
+      },
+    ],
+  },
   // Скрытые карты Тёмной стороны (не сдаются в руку, призываются Заклинателем)
   {
     id: 'imp',
@@ -915,7 +1232,7 @@ export const ALL_CARDS: CardDefinition[] = [
     type: 'creature',
     rank: 2,
     initiative: 74,
-    description: 'Уничтожает всех существ противника с рангом 3 и ниже. Изначально скрыт; после призыва Заклинателем участвует в битве и, если выжил, возвращается в руку.',
+    description: 'Уничтожает до 2 существ противника с рангом 3 и ниже (по наивысшему рангу). Изначально скрыт; после призыва Заклинателем участвует в битве и, если выжил, возвращается в руку.',
     icon: 'imp',
     image: impImg,
     isHiddenSpell: true,
@@ -927,8 +1244,10 @@ export const ALL_CARDS: CardDefinition[] = [
           side: 'enemy',
           types: ['creature'],
           maxRank: 3,
+          limit: 2,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает существ противника с рангом ≤ 3',
+        description: 'Уничтожает до 2 существ противника с рангом ≤ 3 (по наивысшему рангу)',
       },
     ],
   },
@@ -936,10 +1255,11 @@ export const ALL_CARDS: CardDefinition[] = [
     id: 'evil_spirit',
     name: 'Злой дух',
     side: 'dark_side',
-    type: 'incorporeal',
-    rank: 0,
+    type: 'creature',
+    rank: 2,
     initiative: 34,
-    description: 'Уничтожает всех существ противника с рангом 2 и ниже. Изначально скрыт; после призыва Заклинателем участвует в битве и, если выжил, возвращается в руку.',
+    dodge: 85,
+    description: 'Уворот 85%. Уничтожает до 2 существ противника с рангом 2 и ниже (по наивысшему рангу). Изначально скрыт; призывается Заклинателем.',
     icon: 'evil_spirit',
     image: evilSpiritImg,
     isHiddenSpell: true,
@@ -951,8 +1271,10 @@ export const ALL_CARDS: CardDefinition[] = [
           side: 'enemy',
           types: ['creature'],
           maxRank: 2,
+          limit: 2,
+          priority: 'highest_rank',
         },
-        description: 'Уничтожает существ противника с рангом ≤ 2',
+        description: 'Уничтожает до 2 существ противника с рангом ≤ 2 (по наивысшему рангу)',
       },
     ],
   },

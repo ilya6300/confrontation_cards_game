@@ -4,6 +4,7 @@ import { CARD_TYPE_NAMES, getAllCardsBySide } from '../data/cards';
 import { CardView } from './CardView';
 import { GameButton } from './GameButton';
 import { AudioControlsButton } from './AudioControlsButton';
+import { FullscreenButton } from './FullscreenButton';
 import { MenuBackground } from './MenuBackground';
 import { LedCounter, RiftDivider } from './TacticalChrome';
 import { sound } from '../utils/sound';
@@ -54,8 +55,6 @@ export const CardsCatalog: React.FC<CardsCatalogProps> = ({
   const availableTypes = useMemo(() => {
     const order: CardType[] = [
       'creature',
-      'technology',
-      'incorporeal',
       'magic',
       'virus',
     ];
@@ -96,7 +95,7 @@ export const CardsCatalog: React.FC<CardsCatalogProps> = ({
       <MenuBackground tone="catalog" />
 
       {/* Slim Brushed-Steel Command Bar */}
-      <header className="relative z-20 h-11 px-3 sm:px-4 steel-bar border-x-0 border-t-0 border-b-[#343d47] flex items-center justify-between gap-2 shrink-0">
+      <header className="relative z-20 h-11 landscape-sm:h-9 px-3 sm:px-4 steel-bar border-x-0 border-t-0 border-b-[#343d47] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <GameButton variant="secondary" size="xs" onClick={onBackToMenu}>
             ← Меню
@@ -109,6 +108,7 @@ export const CardsCatalog: React.FC<CardsCatalogProps> = ({
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <AudioControlsButton />
+          <FullscreenButton />
           <GameButton variant="secondary" size="xs" onClick={onOpenRules}>
             <BookOpen className="w-3.5 h-3.5 text-[#d9c9b4]" />
             <span className="hidden sm:inline">Правила</span>
@@ -117,8 +117,8 @@ export const CardsCatalog: React.FC<CardsCatalogProps> = ({
       </header>
 
       {/* Top Controls Deck: Faction Selector + Filters */}
-      <div className="relative z-10 px-3 sm:px-6 pt-3 sm:pt-4 pb-2 shrink-0">
-        <div className="max-w-7xl mx-auto space-y-2.5">
+      <div className="relative z-10 px-3 sm:px-6 pt-3 sm:pt-4 landscape-sm:pt-2 pb-2 landscape-sm:pb-1 shrink-0">
+        <div className="max-w-7xl mx-auto space-y-2.5 landscape-sm:space-y-1.5">
           {/* Faction Tabs */}
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3 max-w-2xl mx-auto">
             <button
@@ -151,7 +151,7 @@ export const CardsCatalog: React.FC<CardsCatalogProps> = ({
                         Сопротивление
                       </div>
                       <div className="text-[11px] text-[#a7bec9] truncate hidden sm:block">
-                        Люди, техника, наука · {resistanceStartingCount} +{' '}
+                        Люди, броня, наука · {resistanceStartingCount} +{' '}
                         {resistanceHiddenCount} скрытые
                       </div>
                     </div>
@@ -266,7 +266,7 @@ export const CardsCatalog: React.FC<CardsCatalogProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 px-0.5 text-xs text-[#aeb9c4]">
+          <div className="flex items-center justify-between gap-3 px-0.5 text-xs text-[#aeb9c4] landscape-sm:hidden">
             <span>
               {isResistance
                 ? `Арсенал Сопротивления: ${resistanceStartingCount} основных карт и ${resistanceHiddenCount} скрытые («Артиллерия» и «Резервы»).`
@@ -282,9 +282,9 @@ export const CardsCatalog: React.FC<CardsCatalogProps> = ({
       {/* Scrollable Clean Frameless Card Gallery (no card-inside-card double framing) */}
       <main className="relative z-10 flex-1 min-h-0 overflow-y-auto steel-scrollbar px-3 sm:px-6 pb-8 pt-1">
         <div className="max-w-7xl mx-auto">
-          <RiftDivider className="mb-5 opacity-70" />
+          <RiftDivider className="mb-5 landscape-sm:mb-2 opacity-70" />
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-4 gap-y-7 justify-items-center">
+          <div className="grid grid-cols-2 sm:grid-cols-3 landscape-sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-x-4 gap-y-7 landscape-sm:gap-y-4 justify-items-center">
             {displayedCards.map((card) => (
               <div
                 key={card.id}
@@ -320,6 +320,8 @@ export const CardsCatalog: React.FC<CardsCatalogProps> = ({
                   </h3>
                   <div className="font-led text-[11px] text-[#a5b5c2] tabular-nums">
                     {CARD_TYPE_NAMES[card.type]} · Ранг {card.rank} · ⚡{card.initiative}
+                    {(card.armor ?? 0) > 0 ? ` · Броня ${card.armor}` : ''}
+                    {(card.dodge ?? 0) > 0 ? ` · Уворот ${card.dodge}%` : ''}
                   </div>
 
                   {(card.isHiddenSpell || card.isSingleUse) && (

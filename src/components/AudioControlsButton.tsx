@@ -100,7 +100,7 @@ export const AudioControlsButton: React.FC<AudioControlsButtonProps> = ({
         <div
           role="dialog"
           aria-label="Настройки аудио"
-          className={`absolute top-full mt-2 z-50 w-72 rounded-[6px] steel-plate p-3.5 shadow-[0_20px_48px_rgba(0,0,0,0.92)] ${
+          className={`absolute top-full mt-2 z-50 w-72 max-h-[calc(100dvh-52px)] overflow-y-auto steel-scrollbar rounded-[6px] steel-plate p-3.5 shadow-[0_20px_48px_rgba(0,0,0,0.92)] ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >

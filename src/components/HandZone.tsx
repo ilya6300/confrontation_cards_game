@@ -30,8 +30,6 @@ type HandSortMode = 'default' | 'initiative' | 'rank';
 const FILTER_LABELS: Record<CardType | 'all', string> = {
   all: 'Все',
   creature: 'Сущ.',
-  technology: 'Техн.',
-  incorporeal: 'Беспл.',
   magic: 'Закл.',
   virus: 'Вирус',
 };
@@ -90,7 +88,7 @@ export const HandZone: React.FC<HandZoneProps> = ({
 
   // Reset filter if filtered group becomes empty
   const availableTypes = useMemo(() => {
-    const order: CardType[] = ['creature', 'technology', 'incorporeal', 'magic', 'virus'];
+    const order: CardType[] = ['creature', 'magic', 'virus'];
     const present = new Set(cards.map((c) => c.type));
     return order.filter((t) => present.has(t));
   }, [cards]);
@@ -127,9 +125,14 @@ export const HandZone: React.FC<HandZoneProps> = ({
     const clampVal = (min: number, val: number, max: number) =>
       Math.max(min, Math.min(max, val));
     const CARD_RATIO = 811 / 1142;
+    const isMobileLandscape = viewportWidth > viewportHeight && viewportHeight <= 540;
 
     if (isOpponent) {
-      const h = isCompactBattle
+      const h = isMobileLandscape
+        ? isCompactBattle
+          ? 36
+          : 44
+        : isCompactBattle
         ? viewportWidth >= 640
           ? 70
           : 54
@@ -140,19 +143,21 @@ export const HandZone: React.FC<HandZoneProps> = ({
     }
 
     if (isCompactBattle) {
-      const h =
-        viewportWidth >= 640
-          ? clampVal(104, viewportHeight * 0.14, 160)
-          : clampVal(98, viewportHeight * 0.145, 124);
+      const h = isMobileLandscape
+        ? clampVal(50, viewportHeight * 0.145, 72)
+        : viewportWidth >= 640
+        ? clampVal(104, viewportHeight * 0.14, 160)
+        : clampVal(98, viewportHeight * 0.145, 124);
       return Math.round(h * CARD_RATIO);
     }
 
-    const h =
-      viewportWidth >= 1024
-        ? clampVal(200, viewportHeight * 0.3, 290)
-        : viewportWidth >= 640
-        ? clampVal(182, viewportHeight * 0.28, 258)
-        : clampVal(138, viewportHeight * 0.225, 176);
+    const h = isMobileLandscape
+      ? clampVal(86, viewportHeight * 0.245, 128)
+      : viewportWidth >= 1024
+      ? clampVal(200, viewportHeight * 0.3, 290)
+      : viewportWidth >= 640
+      ? clampVal(182, viewportHeight * 0.28, 258)
+      : clampVal(138, viewportHeight * 0.225, 176);
     return Math.round(h * CARD_RATIO);
   };
 
@@ -285,13 +290,13 @@ export const HandZone: React.FC<HandZoneProps> = ({
     const backImg = isResistance ? RESISTANCE_CARD_BACK : DARK_SIDE_CARD_BACK;
     return (
       <div className="w-full shrink-0 flex flex-col items-center overflow-visible">
-        <div className="relative w-full steel-bar rounded-[4px] flex items-center justify-between gap-2 px-3 py-1.5 text-xs overflow-hidden">
+        <div className="relative w-full steel-bar rounded-[4px] flex items-center justify-between gap-2 px-3 py-1.5 landscape-sm:py-0.5 landscape-sm:px-2 text-xs overflow-hidden">
           <span
             aria-hidden="true"
             className={`pointer-events-none absolute inset-x-0 top-0 h-[1.5px] ${topFactionHairline}`}
           />
           <div className="flex items-center gap-2 min-w-0">
-            <span className="font-display font-semibold uppercase tracking-[0.06em] text-[#f0e7da] truncate">
+            <span className="font-display font-semibold uppercase tracking-[0.06em] text-[#f0e7da] truncate landscape-sm:text-[11px]">
               {playerName}
             </span>
             {isBot && (
@@ -312,10 +317,12 @@ export const HandZone: React.FC<HandZoneProps> = ({
         <div
           ref={fanContainerRef}
           className={`w-full overflow-hidden flex items-start justify-center px-2 ${
-            isCompactBattle ? 'h-[30px] sm:h-[38px]' : 'h-[36px] sm:h-[52px]'
+            isCompactBattle
+              ? 'opponent-peek-window-compact'
+              : 'opponent-peek-window'
           }`}
         >
-          <div className="flex items-start justify-center -mt-3 sm:-mt-5">
+          <div className="flex items-start justify-center -mt-3 sm:-mt-5 landscape-sm:-mt-2.5">
             {cards.map((card, idx) => {
               const marginLeftPx = getStepMarginPx(idx);
               return (
@@ -329,8 +336,8 @@ export const HandZone: React.FC<HandZoneProps> = ({
                   }}
                   className={`relative ${
                     isCompactBattle
-                      ? '[--back-h:54px] sm:[--back-h:70px]'
-                      : '[--back-h:64px] sm:[--back-h:88px]'
+                      ? 'opponent-back-peek-compact'
+                      : 'opponent-back-peek'
                   } h-[var(--back-h)] w-[calc(var(--back-h)*811/1142)] rounded-[7px] shadow-[0_8px_18px_rgba(0,0,0,0.85)] overflow-hidden shrink-0`}
                 >
                   <img
@@ -382,18 +389,18 @@ export const HandZone: React.FC<HandZoneProps> = ({
       )}
 
       {/* Slim Brushed Steel Player Status Bar + Optional Hand Filters */}
-      <div className="relative steel-bar rounded-[4px] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-1.5 text-xs shrink-0 overflow-hidden">
+      <div className="relative steel-bar rounded-[4px] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-1.5 landscape-sm:py-0.5 landscape-sm:px-2 text-xs shrink-0 overflow-hidden">
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute inset-x-0 top-0 h-[1.5px] ${topFactionHairline}`}
         />
 
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="font-display font-semibold uppercase tracking-[0.06em] text-[#f0e7da] truncate">
+          <span className="font-display font-semibold uppercase tracking-[0.06em] text-[#f0e7da] truncate landscape-sm:text-[11px]">
             {playerName}
           </span>
           {hideSelectedFromFan && selectedCardIds.length > 0 && (
-            <span className="text-xs text-[#8fd9ef] font-medium whitespace-nowrap">
+            <span className="text-xs landscape-sm:text-[11px] text-[#8fd9ef] font-medium whitespace-nowrap">
               · В слотах: {selectedCardIds.length}
             </span>
           )}
@@ -463,17 +470,19 @@ export const HandZone: React.FC<HandZoneProps> = ({
       <div
         ref={fanContainerRef}
         className={`w-full overflow-visible px-1 ${
-          isCompactBattle ? 'pt-1.5 pb-1' : 'pt-3.5 pb-2.5 sm:pt-4 sm:pb-3.5'
+          isCompactBattle
+            ? 'pt-1.5 pb-1 landscape-sm:pt-0.5 landscape-sm:pb-0.5'
+            : 'pt-3.5 pb-2.5 sm:pt-4 sm:pb-3.5 landscape-sm:pt-1.5 landscape-sm:pb-0.5'
         }`}
       >
         {fanCards.length === 0 && hideSelectedFromFan && selectedCardIds.length > 0 && typeFilter === 'all' ? (
-          <div className="h-[88px] sm:h-[112px] flex items-center justify-center">
+          <div className="h-[88px] sm:h-[112px] landscape-sm:h-[64px] flex items-center justify-center">
             <span className="px-3.5 py-1.5 rounded-[4px] steel-recessed text-xs font-medium text-[#a9c2cf]">
               Все доступные карты выставлены к бою
             </span>
           </div>
         ) : fanCards.length === 0 ? (
-          <div className="h-[88px] sm:h-[112px] flex items-center justify-center gap-2">
+          <div className="h-[88px] sm:h-[112px] landscape-sm:h-[64px] flex items-center justify-center gap-2">
             <span className="text-xs text-[#9aa6b3]">
               В выбранной категории нет оставшихся карт
             </span>

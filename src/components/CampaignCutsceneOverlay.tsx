@@ -209,7 +209,7 @@ export const CampaignCutsceneOverlay: React.FC<CampaignCutsceneOverlayProps> = (
 
     return (
       <div
-        className={`relative h-full max-h-[390px] aspect-[3/4] max-w-[44vw] sm:max-w-[300px] rounded-[6px] p-[2px] bg-gradient-to-b from-[#667380] via-[#2b333c] to-[#11151b] transition-all duration-300 ease-out ${
+        className={`relative h-full max-h-[390px] landscape-sm:max-h-[42dvh] aspect-[3/4] max-w-[44vw] sm:max-w-[300px] rounded-[6px] p-[2px] bg-gradient-to-b from-[#667380] via-[#2b333c] to-[#11151b] transition-all duration-300 ease-out ${
           isActive
             ? `scale-100 brightness-100 opacity-100 z-20 ${activeBorder}`
             : `scale-[0.9] brightness-[0.46] saturate-75 opacity-80 z-10 ${inactiveBorder}`
@@ -321,12 +321,12 @@ export const CampaignCutsceneOverlay: React.FC<CampaignCutsceneOverlayProps> = (
       )}
 
       {/* Top Slim Cinematic Header Bar */}
-      <header className="relative z-20 px-4 sm:px-6 pt-3 sm:pt-4 flex items-center justify-between gap-4 shrink-0">
+      <header className="relative z-20 px-4 sm:px-6 pt-3 sm:pt-4 landscape-sm:pt-2 flex items-center justify-between gap-4 shrink-0">
         <div className="min-w-0">
-          <div className="font-led text-[11px] uppercase tracking-[0.16em] text-[#a7b4c2]">
+          <div className="font-led text-[11px] landscape-sm:text-[10px] uppercase tracking-[0.16em] text-[#a7b4c2]">
             {headerKicker}
           </div>
-          <h2 className="font-display text-lg sm:text-2xl font-bold uppercase tracking-[0.08em] text-[#f7efe3] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] truncate">
+          <h2 className="font-display text-lg sm:text-2xl landscape-sm:text-base font-bold uppercase tracking-[0.08em] text-[#f7efe3] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] truncate">
             {headerTitle}
           </h2>
         </div>
@@ -379,20 +379,20 @@ export const CampaignCutsceneOverlay: React.FC<CampaignCutsceneOverlayProps> = (
       {isFullScene && <div className="flex-1 min-h-0" />}
 
       {/* Bottom Docked Dialogue Console (Outer shell stays steady — zero box bounce between lines) */}
-      <div className="relative z-20 w-full max-w-4xl mx-auto px-3 sm:px-6 pb-4 sm:pb-6 shrink-0">
+      <div className="relative z-20 w-full max-w-4xl mx-auto px-3 sm:px-6 pb-4 sm:pb-6 landscape-sm:pb-2 shrink-0">
         <div
-          className={`relative steel-plate rounded-[6px] transition-colors duration-200 ${frameBorderClass} p-3.5 sm:p-5`}
+          className={`relative steel-plate rounded-[6px] transition-colors duration-200 ${frameBorderClass} p-3.5 sm:p-5 landscape-sm:p-3`}
         >
           <CornerRivets
             inset="sm"
             tone={isDarkSpeaker ? 'dark' : 'rift'}
           />
 
-          <div className="flex items-start gap-3.5 sm:gap-5">
+          <div className="flex items-start gap-3.5 sm:gap-5 landscape-sm:gap-3">
             {/* Character Portrait Thumbnail in full-scene mode */}
             {isFullScene && (
               <div
-                className={`relative w-20 h-24 sm:w-28 sm:h-36 rounded-[4px] overflow-hidden border transition-colors duration-200 ${frameBorderClass} bg-[#0c1016] shrink-0 shadow-[0_10px_26px_rgba(0,0,0,0.85)] -mt-7 sm:-mt-12`}
+                className={`relative w-20 h-24 sm:w-28 sm:h-36 landscape-sm:w-20 landscape-sm:h-24 rounded-[4px] overflow-hidden border transition-colors duration-200 ${frameBorderClass} bg-[#0c1016] shrink-0 shadow-[0_10px_26px_rgba(0,0,0,0.85)] -mt-7 sm:-mt-12 landscape-sm:-mt-4`}
               >
                 {!failedPortraits[currentLine.portraitImage] ? (
                   <img
@@ -510,7 +510,7 @@ export const CampaignCutsceneOverlay: React.FC<CampaignCutsceneOverlayProps> = (
                   </div>
                 </div>
 
-                <p className="mt-2.5 sm:mt-3 text-sm sm:text-base md:text-[17px] text-[#f4ede2] leading-relaxed font-normal min-h-[3.2rem]">
+                <p className="mt-2.5 sm:mt-3 landscape-sm:mt-1.5 text-sm sm:text-base md:text-[17px] landscape-sm:text-xs text-[#f4ede2] leading-relaxed font-normal min-h-[3.2rem] landscape-sm:min-h-[2rem] landscape-sm:max-h-[24dvh] landscape-sm:overflow-y-auto steel-scrollbar">
                   «{currentLine.text}»
                 </p>
 
@@ -522,7 +522,7 @@ export const CampaignCutsceneOverlay: React.FC<CampaignCutsceneOverlayProps> = (
                 )}
               </div>
 
-              <RiftDivider className="w-full my-3" />
+              <RiftDivider className="w-full my-3 landscape-sm:my-2" />
 
               <div className="flex items-center justify-between gap-3">
                 <span className="hidden sm:inline text-xs text-[#8d99a6]">

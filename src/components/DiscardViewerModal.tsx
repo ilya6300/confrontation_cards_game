@@ -25,15 +25,15 @@ export const DiscardViewerModal: React.FC<DiscardViewerModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[#05070a]/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+      className="fixed inset-0 z-50 bg-[#05070a]/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 landscape-sm:p-2"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-2xl steel-plate rounded-[6px] overflow-hidden flex flex-col max-h-[85vh]"
+        className="relative w-full max-w-2xl steel-plate rounded-[6px] overflow-hidden flex flex-col max-h-[85vh] landscape-sm:max-h-[92dvh]"
       >
         <CornerRivets />
 
-        <div className="px-5 py-3.5 bg-gradient-to-b from-[#232931] via-[#181c22] to-[#12161b] border-b border-[#343c46] flex items-center justify-between gap-2 shrink-0">
+        <div className="px-5 py-3.5 landscape-sm:py-2 bg-gradient-to-b from-[#232931] via-[#181c22] to-[#12161b] border-b border-[#343c46] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <Skull className="w-4 h-4 text-[#e3655b] shrink-0" />
             <h2 className="font-display text-base font-semibold text-[#efe5d7] uppercase tracking-[0.08em] truncate">

@@ -5,9 +5,7 @@
 export type CardSide = 'resistance' | 'dark_side';
 
 export type CardType =
-  | 'technology'   // Техника (роботы, боевые машины)
-  | 'creature'     // Существо (люди, животные, зомби, вампиры)
-  | 'incorporeal'  // Бесплотное (духи, призраки)
+  | 'creature'     // Существо (люди, техника, животные, нежить, духи, големы)
   | 'magic'        // Заклинание (магия, наука, болезни, явления)
   | 'virus';       // Вирус (не блокируется защитой от заклинаний)
 
@@ -23,7 +21,11 @@ export type EffectAction =
   | 'reveal'
   | 'replace'
   | 'summon'
-  | 'cancel_ability';
+  | 'cancel_ability'
+  | 'remove_protection'
+  | 'strip_armor'
+  | 'hypnotize'
+  | 'reduce_initiative';
 
 export interface TargetFilter {
   side?: 'ally' | 'enemy' | 'all' | 'self';
@@ -32,18 +34,26 @@ export interface TargetFilter {
   maxRank?: number;
   minRank?: number;
   exactRank?: number;
+  hasArmor?: boolean;
+  maxArmor?: number;
+  hasDodge?: boolean;
   cardIds?: string[];
   excludeCardIds?: string[];
-  limit?: number; // e.g. 1
-  priority?: 'highest_rank' | 'lowest_rank' | 'highest_initiative' | 'first';
+  onlyUnacted?: boolean; // e.g. Электро-ловушка disables cards that haven't acted yet
+  limit?: number; // e.g. 1 or 2
+  priority?: 'highest_rank' | 'lowest_rank' | 'highest_initiative' | 'lowest_initiative' | 'first';
 }
 
 export interface CardEffect {
   action: EffectAction;
   target?: TargetFilter;
+  combinedTargets?: TargetFilter[]; // Union of target pools sharing a single priority/limit cap
   protectAgainst?: CardType[];
   amount?: number;
   ignoreProtection?: boolean;
+  ignoreArmor?: boolean;
+  ignoreDodge?: boolean;
+  stripDodge?: boolean;
   cancelCardId?: string;
   reviveFilter?: TargetFilter;
   destroySelf?: boolean;
@@ -53,6 +63,7 @@ export interface CardEffect {
   };
   summonCardIds?: string[];
   returnSelfToHand?: boolean;
+  removeProtectionFromCardIds?: string[];
   description: string;
 }
 
@@ -63,6 +74,8 @@ export interface CardDefinition {
   type: CardType;
   rank: number;
   initiative: number;
+  armor?: number;
+  dodge?: number;
   description: string;
   effects: CardEffect[];
   icon: string; // SVG icon identifier
@@ -75,6 +88,7 @@ export interface CardDefinition {
 export interface AppliedProtection {
   threat: CardType;
   sourceInstanceId: string;
+  sourceCardId?: string;
   sourceCardName: string;
   sourceIsCreature: boolean;
 }
@@ -92,10 +106,13 @@ export interface BattleCard {
   owner: 'player1' | 'player2';
   currentRank: number;
   currentInitiative: number;
+  currentArmor: number;
+  currentDodge: number;
   isDestroyed: boolean;
   isDisabled: boolean;
   isCancelled: boolean;
   isEvacuated?: boolean;
+  isHypnotized?: boolean;
   protectedAgainst: CardType[];
   protectionSources?: AppliedProtection[];
   cancelSources?: AppliedBlock[];
@@ -105,7 +122,24 @@ export interface BattleCard {
 
 export interface LogEntry {
   id: string;
-  type: 'info' | 'activate' | 'destroy' | 'protect' | 'disable' | 'reduce_rank' | 'revive' | 'rewind' | 'reveal' | 'replace' | 'cancel' | 'fail';
+  type:
+    | 'info'
+    | 'activate'
+    | 'destroy'
+    | 'armor_break'
+    | 'dodge'
+    | 'protect'
+    | 'disable'
+    | 'reduce_rank'
+    | 'revive'
+    | 'rewind'
+    | 'reveal'
+    | 'replace'
+    | 'cancel'
+    | 'strip_armor'
+    | 'hypnotize'
+    | 'reduce_initiative'
+    | 'fail';
   sourceCard?: {
     name: string;
     side: CardSide;
@@ -122,8 +156,11 @@ export interface LogEntry {
 
 export type GameMode = 'bot' | 'pvp_local';
 
+export type BattleFormat = 'custom_15' | 'all_cards';
+
 export type GamePhase =
   | 'menu'
+  | 'deck_builder'
   | 'cards_catalog'
   | 'campaign_select'
   | 'campaign_map'
@@ -162,6 +199,7 @@ export interface BotMemory {
 
 export interface GameState {
   mode: GameMode;
+  battleFormat?: BattleFormat;
   phase: GamePhase;
   roundNumber: number;
   player1: PlayerState;

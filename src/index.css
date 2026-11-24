@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant landscape-sm (@media (orientation: landscape) and (max-height: 540px));
 
 @layer base {
   html,
@@ -728,5 +729,202 @@
   .animate-menu-bg-scale,
   .animate-voice-bar {
     animation: none !important;
+  }
+}
+
+/* Responsive Card Sizing (Desktop, Mobile Portrait, and Mobile Landscape) */
+.card-dim-sm {
+  --card-h: 196px;
+}
+.card-dim-md {
+  --card-h: 236px;
+}
+.card-dim-lg {
+  --card-h: 310px;
+}
+.card-dim-hand {
+  --card-h: clamp(138px, 22.5dvh, 176px);
+}
+.card-dim-hand-compact {
+  --card-h: clamp(98px, 14.5dvh, 124px);
+}
+.card-dim-battle {
+  --card-h: clamp(124px, 19.5dvh, 152px);
+}
+.opponent-back-peek {
+  --back-h: 64px;
+}
+.opponent-back-peek-compact {
+  --back-h: 54px;
+}
+.opponent-peek-window {
+  height: 36px;
+}
+.opponent-peek-window-compact {
+  height: 30px;
+}
+
+@media (min-width: 640px) {
+  .card-dim-sm {
+    --card-h: 224px;
+  }
+  .card-dim-md {
+    --card-h: 272px;
+  }
+  .card-dim-lg {
+    --card-h: 360px;
+  }
+  .card-dim-hand {
+    --card-h: clamp(182px, 28dvh, 258px);
+  }
+  .card-dim-hand-compact {
+    --card-h: clamp(104px, 14dvh, 160px);
+  }
+  .card-dim-battle {
+    --card-h: clamp(148px, 21.5dvh, 244px);
+  }
+  .opponent-back-peek {
+    --back-h: 88px;
+  }
+  .opponent-back-peek-compact {
+    --back-h: 70px;
+  }
+  .opponent-peek-window {
+    height: 52px;
+  }
+  .opponent-peek-window-compact {
+    height: 38px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .card-dim-hand {
+    --card-h: clamp(200px, 30dvh, 290px);
+  }
+}
+
+/* Mobile & Compact Tablet Landscape Overrides (short viewport heights <= 540px) */
+@media (orientation: landscape) and (max-height: 540px) {
+  .card-dim-sm {
+    --card-h: clamp(118px, 34dvh, 168px);
+  }
+  .card-dim-md {
+    --card-h: clamp(134px, 40dvh, 194px);
+  }
+  .card-dim-lg {
+    --card-h: clamp(160px, 50dvh, 230px);
+  }
+  .card-dim-hand {
+    --card-h: clamp(86px, 24.5dvh, 128px);
+  }
+  .card-dim-hand-compact {
+    --card-h: clamp(50px, 14.5dvh, 72px);
+  }
+  .card-dim-battle {
+    --card-h: clamp(72px, 21dvh, 112px);
+  }
+  .opponent-back-peek {
+    --back-h: 44px;
+  }
+  .opponent-back-peek-compact {
+    --back-h: 36px;
+  }
+  .opponent-peek-window {
+    height: 22px;
+  }
+  .opponent-peek-window-compact {
+    height: 18px;
+  }
+
+  .battle-arena-grid {
+    grid-template-columns: minmax(0, 1fr) auto minmax(156px, 0.72fr) !important;
+    row-gap: 0 !important;
+    column-gap: 0.75rem;
+  }
+
+  .campaign-split-layout {
+    flex-direction: row !important;
+  }
+  .campaign-map-canvas {
+    min-height: 0 !important;
+  }
+  .campaign-briefing-aside {
+    width: 320px !important;
+    max-height: 100% !important;
+    border-top-width: 0 !important;
+    border-left-width: 1px !important;
+  }
+
+  .landscape-menu-layout {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 1.5rem !important;
+    max-width: 54rem !important;
+    text-align: left !important;
+  }
+
+  .landscape-inspect-layout {
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 1.25rem !important;
+  }
+}
+
+/* Container-proportional overlays to keep card artwork rank/initiative/description synced with live rules */
+.card-art-container {
+  container-type: inline-size;
+}
+.card-sync-rank-text {
+  font-size: 9.2cqw;
+  line-height: 1;
+}
+.card-sync-init-text {
+  font-size: 8.4cqw;
+  line-height: 1;
+}
+.card-sync-desc-text {
+  font-size: 4.3cqw;
+  line-height: 1.18;
+}
+.card-sync-desc-text-compact {
+  font-size: 3.65cqw;
+  line-height: 1.14;
+}
+.card-sync-type-text {
+  font-size: 4.55cqw;
+  line-height: 1;
+}
+
+.inspect-card-select {
+  width: min(90vw, calc(64dvh * 811 / 1142));
+  aspect-ratio: 811 / 1142;
+}
+.inspect-card-rules {
+  width: min(90vw, calc(58dvh * 811 / 1142));
+  aspect-ratio: 811 / 1142;
+}
+.inspect-card-full {
+  width: min(92vw, calc(76dvh * 811 / 1142));
+  aspect-ratio: 811 / 1142;
+}
+@media (min-width: 640px) {
+  .inspect-card-select {
+    width: min(90vw, calc(70dvh * 811 / 1142));
+  }
+  .inspect-card-rules {
+    width: min(90vw, calc(64dvh * 811 / 1142));
+  }
+  .inspect-card-full {
+    width: min(92vw, calc(82dvh * 811 / 1142));
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .inspect-card-select,
+  .inspect-card-rules {
+    width: min(90vw, calc(78dvh * 811 / 1142));
+  }
+  .inspect-card-full {
+    width: min(92vw, calc(82dvh * 811 / 1142));
   }
 }

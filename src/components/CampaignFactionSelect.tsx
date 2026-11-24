@@ -2,6 +2,7 @@ import React from 'react';
 import { CardSide } from '../types/game';
 import { GameButton } from './GameButton';
 import { AudioControlsButton } from './AudioControlsButton';
+import { FullscreenButton } from './FullscreenButton';
 import { MenuBackground } from './MenuBackground';
 import { CornerRivets, LedCounter, RiftDivider } from './TacticalChrome';
 import { RESISTANCE_CARD_BACK, DARK_SIDE_CARD_BACK } from '../data/cardBacks';
@@ -34,7 +35,7 @@ export const CampaignFactionSelect: React.FC<CampaignFactionSelectProps> = ({
       <MenuBackground tone="dim" />
 
       {/* Slim Brushed-Steel Command Bar */}
-      <header className="relative z-20 h-11 px-3 sm:px-4 steel-bar border-x-0 border-t-0 border-b-[#343d47] flex items-center justify-between gap-2 shrink-0">
+      <header className="relative z-20 h-11 landscape-sm:h-9 px-3 sm:px-4 steel-bar border-x-0 border-t-0 border-b-[#343d47] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <GameButton variant="secondary" size="xs" onClick={onBackToMenu}>
             ← Меню
@@ -47,6 +48,7 @@ export const CampaignFactionSelect: React.FC<CampaignFactionSelectProps> = ({
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <AudioControlsButton />
+          <FullscreenButton />
           <GameButton variant="secondary" size="xs" onClick={onOpenRules}>
             <BookOpen className="w-3.5 h-3.5 text-[#d9c9b4]" />
             <span className="hidden sm:inline">Правила</span>
@@ -55,24 +57,24 @@ export const CampaignFactionSelect: React.FC<CampaignFactionSelectProps> = ({
       </header>
 
       {/* Main Faction Selection Grid */}
-      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto steel-scrollbar flex flex-col items-center justify-center p-4 sm:p-6">
-        <div className="w-full max-w-3xl flex flex-col items-center">
-          <div className="text-center mb-6 sm:mb-8">
-            <div className="font-led text-[10px] sm:text-[11px] uppercase tracking-[0.22em] text-[#98a3af] mb-1.5">
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto steel-scrollbar flex flex-col items-center p-4 sm:p-6 landscape-sm:p-3">
+        <div className="w-full max-w-3xl my-auto flex flex-col items-center">
+          <div className="text-center mb-6 sm:mb-8 landscape-sm:mb-3">
+            <div className="font-led text-[10px] sm:text-[11px] uppercase tracking-[0.22em] text-[#98a3af] mb-1.5 landscape-sm:hidden">
               Режим кампании
             </div>
-            <h2 className="font-display text-2xl sm:text-4xl font-bold uppercase tracking-[0.09em] text-[#f4eadc] drop-shadow-[0_3px_12px_rgba(0,0,0,0.95)]">
+            <h2 className="font-display text-2xl sm:text-4xl landscape-sm:text-xl font-bold uppercase tracking-[0.09em] text-[#f4eadc] drop-shadow-[0_3px_12px_rgba(0,0,0,0.95)]">
               Выберите сторону конфликта
             </h2>
-            <RiftDivider className="w-60 sm:w-80 mx-auto my-2.5" />
-            <p className="text-xs sm:text-sm text-[#b7c0ca] max-w-lg mx-auto">
+            <RiftDivider className="w-60 sm:w-80 mx-auto my-2.5 landscape-sm:my-1.5" />
+            <p className="text-xs sm:text-sm text-[#b7c0ca] max-w-lg mx-auto landscape-sm:hidden">
               Проходите последовательные этапы на карте сражений с уникальными составами отрядов и нарастающей сложностью.
             </p>
           </div>
 
-          <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 items-stretch">
+          <div className="w-full grid grid-cols-1 md:grid-cols-2 landscape-sm:grid-cols-2 gap-4 sm:gap-5 landscape-sm:gap-3 items-stretch">
             {/* Resistance Faction (Playable) */}
-            <div className="relative steel-plate rounded-[6px] border-[#4b8194] p-5 flex flex-col justify-between overflow-hidden group transition-transform duration-150 hover:-translate-y-[2px]">
+            <div className="relative steel-plate rounded-[6px] border-[#4b8194] p-5 landscape-sm:p-3.5 flex flex-col justify-between overflow-hidden group transition-transform duration-150 hover:-translate-y-[2px]">
               <CornerRivets tone="rift" />
               <div
                 aria-hidden="true"
@@ -135,7 +137,7 @@ export const CampaignFactionSelect: React.FC<CampaignFactionSelectProps> = ({
             </div>
 
             {/* Dark Side Faction (In Development) */}
-            <div className="relative steel-plate rounded-[6px] border-[#4d2f33] p-5 flex flex-col justify-between overflow-hidden opacity-80">
+            <div className="relative steel-plate rounded-[6px] border-[#4d2f33] p-5 landscape-sm:p-3.5 flex flex-col justify-between overflow-hidden opacity-80">
               <CornerRivets tone="dark" />
               <div
                 aria-hidden="true"

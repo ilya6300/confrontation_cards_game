@@ -4,6 +4,8 @@ import { CornerRivets, LedCounter } from './TacticalChrome';
 import {
   Skull,
   Shield,
+  ShieldAlert,
+  Wind,
   ZapOff,
   Sparkles,
   RotateCcw,
@@ -13,6 +15,9 @@ import {
   Swords,
   ScrollText,
   X,
+  ShieldOff,
+  BrainCircuit,
+  TimerReset,
 } from 'lucide-react';
 import { GameButton } from './GameButton';
 
@@ -64,6 +69,26 @@ export const BattleLog: React.FC<BattleLogProps> = ({
           bgClass: 'bg-[#211013]/55',
           indent: true,
         };
+      case 'armor_break':
+      case 'strip_armor':
+        return {
+          icon:
+            type === 'strip_armor' ? (
+              <ShieldOff className="w-3.5 h-3.5 text-[#f08c48] shrink-0 mt-0.5" />
+            ) : (
+              <ShieldAlert className="w-3.5 h-3.5 text-[#f0a848] shrink-0 mt-0.5" />
+            ),
+          textClass: 'text-[#fae3bf]',
+          bgClass: 'bg-[#24190c]/55',
+          indent: true,
+        };
+      case 'dodge':
+        return {
+          icon: <Wind className="w-3.5 h-3.5 text-[#b58cf5] shrink-0 mt-0.5" />,
+          textClass: 'text-[#e9dcff]',
+          bgClass: 'bg-[#1a1326]/55',
+          indent: true,
+        };
       case 'protect':
         return {
           icon: <Shield className="w-3.5 h-3.5 text-[#67cfe0] shrink-0 mt-0.5" />,
@@ -76,6 +101,20 @@ export const BattleLog: React.FC<BattleLogProps> = ({
           icon: <ZapOff className="w-3.5 h-3.5 text-[#e89854] shrink-0 mt-0.5" />,
           textClass: 'text-[#f5e1ce]',
           bgClass: 'bg-[#21160f]/50',
+          indent: true,
+        };
+      case 'hypnotize':
+        return {
+          icon: <BrainCircuit className="w-3.5 h-3.5 text-[#e879f9] shrink-0 mt-0.5" />,
+          textClass: 'text-[#f5d8fc]',
+          bgClass: 'bg-[#26112b]/55',
+          indent: true,
+        };
+      case 'reduce_initiative':
+        return {
+          icon: <TimerReset className="w-3.5 h-3.5 text-[#f59e0b] shrink-0 mt-0.5" />,
+          textClass: 'text-[#faebc8]',
+          bgClass: 'bg-[#21190c]/50',
           indent: true,
         };
       case 'revive':

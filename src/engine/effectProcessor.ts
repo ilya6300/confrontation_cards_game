@@ -58,9 +58,17 @@ export function matchesFilter(
     return false;
   }
 
-  // Side filter
+  // Side filter (if source is hypnotized, "enemy" attacks resolve against own allies excluding self)
   if (filter.side === 'ally' && target.owner !== source.owner) return false;
-  if (filter.side === 'enemy' && target.owner === source.owner) return false;
+  if (filter.side === 'enemy') {
+    if (source.isHypnotized) {
+      if (target.owner !== source.owner || target.instanceId === source.instanceId) {
+        return false;
+      }
+    } else if (target.owner === source.owner) {
+      return false;
+    }
+  }
   if (filter.side === 'self' && target.instanceId !== source.instanceId) return false;
 
   // Type filter
@@ -88,6 +96,22 @@ export function matchesFilter(
   }
   if (filter.excludeCardIds && filter.excludeCardIds.length > 0) {
     if (filter.excludeCardIds.includes(target.card.id)) return false;
+  }
+
+  // Action-state filter
+  if (filter.onlyUnacted && target.hasActed) {
+    return false;
+  }
+
+  // Armor & Dodge attribute filters
+  if (filter.hasArmor && target.currentArmor <= 0) {
+    return false;
+  }
+  if (filter.maxArmor !== undefined && target.currentArmor > filter.maxArmor) {
+    return false;
+  }
+  if (filter.hasDodge && target.currentDodge <= 0 && (target.card.dodge ?? 0) <= 0) {
+    return false;
   }
 
   return true;
@@ -153,10 +177,20 @@ function sortTargetsByPriority(
   priority?: TargetFilter['priority']
 ): BattleCard[] {
   if (priority === 'highest_rank') {
-    return [...targets].sort((a, b) => b.currentRank - a.currentRank);
+    return [...targets].sort((a, b) => {
+      if (b.currentRank !== a.currentRank) {
+        return b.currentRank - a.currentRank;
+      }
+      return b.currentInitiative - a.currentInitiative;
+    });
   }
   if (priority === 'lowest_rank') {
-    return [...targets].sort((a, b) => a.currentRank - b.currentRank);
+    return [...targets].sort((a, b) => {
+      if (a.currentRank !== b.currentRank) {
+        return a.currentRank - b.currentRank;
+      }
+      return b.currentInitiative - a.currentInitiative;
+    });
   }
   if (priority === 'highest_initiative') {
     return [...targets].sort((a, b) => {
@@ -165,6 +199,42 @@ function sortTargetsByPriority(
       }
       return b.currentRank - a.currentRank;
     });
+  }
+  if (priority === 'lowest_initiative') {
+    return [...targets].sort((a, b) => {
+      if (a.currentInitiative !== b.currentInitiative) {
+        return a.currentInitiative - b.currentInitiative;
+      }
+      return b.currentRank - a.currentRank;
+    });
+  }
+  return targets;
+}
+
+/**
+ * Resolve target cards for an effect supporting both single `target` and union `combinedTargets`,
+ * with priority sorting and limit cap.
+ */
+export function resolveEffectTargets(
+  effect: CardEffect,
+  source: BattleCard,
+  queue: BattleCard[]
+): BattleCard[] {
+  let targets: BattleCard[];
+  if (effect.combinedTargets && effect.combinedTargets.length > 0) {
+    targets = queue.filter((c) =>
+      effect.combinedTargets!.some((filter) => matchesFilter(c, filter, source))
+    );
+  } else if (effect.target) {
+    targets = queue.filter((c) => matchesFilter(c, effect.target!, source));
+  } else {
+    return [];
+  }
+
+  targets = sortTargetsByPriority(targets, effect.target?.priority);
+  const limit = effect.target?.limit;
+  if (limit !== undefined && targets.length > limit) {
+    targets = targets.slice(0, limit);
   }
   return targets;
 }
@@ -180,10 +250,12 @@ export function executeCardTurn(
   replacementCard?: CardDefinition, // If Seer / Artillerist / Old Wizard / Cold Calculation is being replaced
   chosenReviveCard?: CardDefinition | null, // If Necromancer is reviving a chosen creature (null = skip)
   chosenEvacuateCard?: CardDefinition | null, // If Evacuation is returning a chosen card from battlefield to hand (null = skip)
-  chosenSummonCard?: CardDefinition | null // If Conjurer / Call Reserves is summoning a hidden card (null = skip)
+  chosenSummonCard?: CardDefinition | null, // If Conjurer / Call Reserves is summoning a hidden card (null = skip)
+  options?: { deterministicDodge?: boolean }
 ): StepResolutionResult {
   const newQueue: BattleCard[] = queue.map((c) => ({
     ...c,
+    card: { ...c.card },
     protectedAgainst: [...c.protectedAgainst],
     protectionSources: c.protectionSources ? c.protectionSources.map((s) => ({ ...s })) : [],
     cancelSources: c.cancelSources ? c.cancelSources.map((s) => ({ ...s })) : [],
@@ -280,7 +352,9 @@ export function executeCardTurn(
   logs.push(
     createLogEntry(
       'activate',
-      `Ход карты «${current.card.name}» (Инициатива: ${current.currentInitiative}, Ранг: ${current.currentRank}).`,
+      current.isHypnotized
+        ? `Ход карты «${current.card.name}» ПОД ГИПНОЗОМ (Инициатива: ${current.currentInitiative}, Ранг: ${current.currentRank}) — бьёт по своим!`
+        : `Ход карты «${current.card.name}» (Инициатива: ${current.currentInitiative}, Ранг: ${current.currentRank}).`,
       current
     )
   );
@@ -309,7 +383,8 @@ export function executeCardTurn(
       },
       chosenReviveCard,
       chosenEvacuateCard,
-      chosenSummonCard
+      chosenSummonCard,
+      options
     );
 
     if (battleEndedEarly || stayAtCurrentIndex) {
@@ -352,7 +427,8 @@ function applyEffect(
   setStayAtCurrentIndex: (stay: boolean) => void,
   chosenReviveCard?: CardDefinition | null,
   chosenEvacuateCard?: CardDefinition | null,
-  chosenSummonCard?: CardDefinition | null
+  chosenSummonCard?: CardDefinition | null,
+  options?: { deterministicDodge?: boolean }
 ) {
   switch (effect.action) {
     case 'cancel_ability': {
@@ -376,7 +452,15 @@ function applyEffect(
       if (effect.cancelCardId) {
         let found = false;
         for (const target of queue) {
-          if (target.card.id === effect.cancelCardId && !target.isDestroyed && !target.isEvacuated) {
+          const sideMatches = source.isHypnotized
+            ? target.owner === source.owner && target.instanceId !== source.instanceId
+            : target.owner !== source.owner;
+          if (
+            sideMatches &&
+            target.card.id === effect.cancelCardId &&
+            !target.isDestroyed &&
+            !target.isEvacuated
+          ) {
             applyCancelToTarget(target);
             found = true;
             logs.push(
@@ -400,12 +484,8 @@ function applyEffect(
             )
           );
         }
-      } else if (effect.target) {
-        let targets = queue.filter((c) => matchesFilter(c, effect.target!, source));
-        targets = sortTargetsByPriority(targets, effect.target.priority);
-        if (effect.target.limit !== undefined && targets.length > effect.target.limit) {
-          targets = targets.slice(0, effect.target.limit);
-        }
+      } else if (effect.target || effect.combinedTargets) {
+        const targets = resolveEffectTargets(effect, source, queue);
 
         if (targets.length === 0) {
           logs.push(
@@ -467,6 +547,7 @@ function applyEffect(
                 target.protectionSources.push({
                   threat,
                   sourceInstanceId: source.instanceId,
+                  sourceCardId: source.card.id,
                   sourceCardName: source.card.name,
                   sourceIsCreature,
                 });
@@ -490,29 +571,92 @@ function applyEffect(
       break;
     }
 
-    case 'disable': {
-      // Disables matching cards
-      if (effect.target) {
+    case 'remove_protection': {
+      // Strips protections applied by specific source card IDs (e.g. Terrible Disease removing Engineer & Scientist shields)
+      const sourceIdsToStrip = new Set(effect.removeProtectionFromCardIds ?? []);
+      if (effect.target && sourceIdsToStrip.size > 0) {
         const targets = queue.filter((c) => matchesFilter(c, effect.target!, source));
+        const strippedCards: BattleCard[] = [];
+
+        for (const target of targets) {
+          if (!target.protectionSources || target.protectionSources.length === 0) continue;
+
+          const hasMatchingSource = target.protectionSources.some((s) => {
+            const resolvedCardId =
+              s.sourceCardId ??
+              queue.find((u) => u.instanceId === s.sourceInstanceId)?.card.id;
+            return resolvedCardId ? sourceIdsToStrip.has(resolvedCardId) : false;
+          });
+
+          if (hasMatchingSource) {
+            target.protectionSources = target.protectionSources.filter((s) => {
+              const resolvedCardId =
+                s.sourceCardId ??
+                queue.find((u) => u.instanceId === s.sourceInstanceId)?.card.id;
+              return !(resolvedCardId && sourceIdsToStrip.has(resolvedCardId));
+            });
+            target.protectedAgainst = Array.from(
+              new Set(target.protectionSources.map((s) => s.threat))
+            );
+            strippedCards.push(target);
+          }
+        }
+
+        if (strippedCards.length > 0) {
+          const names = strippedCards.map((c) => `«${c.card.name}»`).join(', ');
+          logs.push(
+            createLogEntry(
+              'cancel',
+              `«${source.card.name}» отменяет защиту Инженера и Учёного с карт: ${names}!`,
+              source
+            )
+          );
+        }
+      }
+      break;
+    }
+
+    case 'disable': {
+      // Disables matching cards (with priority/limit/onlyUnacted support, e.g. Jammer)
+      if (effect.target || effect.combinedTargets) {
+        const targets = resolveEffectTargets(effect, source, queue);
         if (targets.length === 0) {
           logs.push(
             createLogEntry(
               'info',
-              `«${source.card.name}»: нет подходящих карт для отключения.`,
+              `«${source.card.name}»: нет подходящих целей для отключения.`,
               source
             )
           );
         } else {
           for (const target of targets) {
-            target.isDisabled = true;
-            logs.push(
-              createLogEntry(
-                'disable',
-                `«${source.card.name}» отключает карту «${target.card.name}»!`,
-                source,
-                target
-              )
-            );
+            if (isProtectedFromThreat(target, source.card.type, effect.ignoreProtection)) {
+              logs.push(
+                createLogEntry(
+                  'protect',
+                  `«${target.card.name}» защищена от угрозы типа «${getThreatRuName(source.card.type)}» и не отключена!`,
+                  source,
+                  target
+                )
+              );
+            } else {
+              target.isDisabled = true;
+              let dodgeRemoved = false;
+              if (effect.stripDodge && target.currentDodge > 0) {
+                target.currentDodge = 0;
+                dodgeRemoved = true;
+              }
+              logs.push(
+                createLogEntry(
+                  'disable',
+                  dodgeRemoved
+                    ? `«${source.card.name}» отключает карту «${target.card.name}» и снимает с неё уворот!`
+                    : `«${source.card.name}» отключает карту «${target.card.name}»!`,
+                  source,
+                  target
+                )
+              );
+            }
           }
         }
       }
@@ -533,16 +677,27 @@ function applyEffect(
           );
         } else {
           for (const target of targets) {
-            const oldRank = target.currentRank;
-            target.currentRank = Math.max(0, target.currentRank - effect.amount);
-            logs.push(
-              createLogEntry(
-                'reduce_rank',
-                `«${source.card.name}» снижает ранг «${target.card.name}» с ${oldRank} до ${target.currentRank}.`,
-                source,
-                target
-              )
-            );
+            if (isProtectedFromThreat(target, source.card.type, effect.ignoreProtection)) {
+              logs.push(
+                createLogEntry(
+                  'protect',
+                  `«${target.card.name}» защищена от угрозы типа «${getThreatRuName(source.card.type)}» и сохраняет свой ранг!`,
+                  source,
+                  target
+                )
+              );
+            } else {
+              const oldRank = target.currentRank;
+              target.currentRank = Math.max(0, target.currentRank - effect.amount);
+              logs.push(
+                createLogEntry(
+                  'reduce_rank',
+                  `«${source.card.name}» снижает ранг «${target.card.name}» с ${oldRank} до ${target.currentRank}.`,
+                  source,
+                  target
+                )
+              );
+            }
           }
         }
       }
@@ -550,14 +705,8 @@ function applyEffect(
     }
 
     case 'destroy': {
-      if (effect.target) {
-        let targets = queue.filter((c) => matchesFilter(c, effect.target!, source));
-
-        // Limit & priority
-        targets = sortTargetsByPriority(targets, effect.target.priority);
-        if (effect.target.limit !== undefined && targets.length > effect.target.limit) {
-          targets = targets.slice(0, effect.target.limit);
-        }
+      if (effect.target || effect.combinedTargets) {
+        const targets = resolveEffectTargets(effect, source, queue);
 
         if (targets.length === 0) {
           logs.push(
@@ -569,7 +718,7 @@ function applyEffect(
           );
         } else {
           for (const target of targets) {
-            // Check protection from source type
+            // 1. Check protection from source type
             if (isProtectedFromThreat(target, source.card.type, effect.ignoreProtection)) {
               logs.push(
                 createLogEntry(
@@ -579,20 +728,68 @@ function applyEffect(
                   target
                 )
               );
-            } else {
-              target.isDestroyed = true;
-              const bonusNote = effect.ignoreProtection ? ' (игнорируя защиту)' : '';
+              continue;
+            }
+
+            // 2. Check dodge evasion (disabled targets or ignoreDodge attackers bypass dodge)
+            if (!effect.ignoreDodge && !target.isDisabled && target.currentDodge > 0) {
+              const dodged = options?.deterministicDodge
+                ? target.currentDodge >= 50
+                : Math.random() * 100 < target.currentDodge;
+              if (dodged) {
+                logs.push(
+                  createLogEntry(
+                    'dodge',
+                    `«${target.card.name}» уклоняется от удара «${source.card.name}» (уворот ${target.currentDodge}%)!`,
+                    source,
+                    target
+                  )
+                );
+                continue;
+              }
+            }
+
+            // 3. Check armor (non-piercing attacks crack 1 armor permanently for the match)
+            if (!effect.ignoreArmor && target.currentArmor > 0) {
+              target.currentArmor = Math.max(0, target.currentArmor - 1);
+              target.card = {
+                ...target.card,
+                armor: target.currentArmor,
+              };
               logs.push(
                 createLogEntry(
-                  'destroy',
-                  `«${source.card.name}» уничтожает карту «${target.card.name}»${bonusNote}!`,
+                  'armor_break',
+                  target.currentArmor > 0
+                    ? `«${source.card.name}» сносит 1 единицу брони карте «${target.card.name}» (осталось брони: ${target.currentArmor})!`
+                    : `«${source.card.name}» полностью ломает броню карты «${target.card.name}» — теперь её могут добить обычные существа!`,
                   source,
                   target
                 )
               );
-              // If a creature maintaining protection or ability blocks dies, those effects expire immediately
-              cleanupEffectsFromDeadCreature(target, queue, logs);
+              continue;
             }
+
+            // 4. Destroy target
+            target.isDestroyed = true;
+            const bonusNotes: string[] = [];
+            if (effect.ignoreProtection) bonusNotes.push('игнорируя защиту');
+            if (effect.ignoreArmor && (target.currentArmor > 0 || (target.card.armor ?? 0) > 0)) {
+              bonusNotes.push('игнорируя броню');
+            }
+            if (effect.ignoreDodge && (target.currentDodge > 0 || (target.card.dodge ?? 0) > 0)) {
+              bonusNotes.push('игнорируя уворот');
+            }
+            const bonusNote = bonusNotes.length > 0 ? ` (${bonusNotes.join(', ')})` : '';
+            logs.push(
+              createLogEntry(
+                'destroy',
+                `«${source.card.name}» уничтожает карту «${target.card.name}»${bonusNote}!`,
+                source,
+                target
+              )
+            );
+            // If a creature maintaining protection or ability blocks dies, those effects expire immediately
+            cleanupEffectsFromDeadCreature(target, queue, logs);
           }
         }
       }
@@ -849,6 +1046,9 @@ function applyEffect(
         source.card = activeReplacement;
         source.currentRank = activeReplacement.rank;
         source.currentInitiative = activeReplacement.initiative;
+        source.currentArmor = activeReplacement.armor ?? 0;
+        source.currentDodge = activeReplacement.dodge ?? 0;
+        source.isHypnotized = false;
 
         logs.push(
           createLogEntry(
@@ -887,7 +1087,11 @@ function applyEffect(
             undefined,
             setBattleEnded,
             setSeerReplaced,
-            setStayAtCurrentIndex
+            setStayAtCurrentIndex,
+            chosenReviveCard,
+            chosenEvacuateCard,
+            chosenSummonCard,
+            options
           );
           if (source.isDestroyed) break;
         }
@@ -966,12 +1170,15 @@ function applyEffect(
       source.card = summonedDef;
       source.currentRank = summonedDef.rank;
       source.currentInitiative = summonedDef.initiative;
+      source.currentArmor = summonedDef.armor ?? 0;
+      source.currentDodge = summonedDef.dodge ?? 0;
       source.protectedAgainst = [];
       source.protectionSources = [];
       source.cancelSources = [];
       source.isDestroyed = false;
       source.isDisabled = false;
       source.isCancelled = false;
+      source.isHypnotized = false;
       source.hasActed = false;
 
       logs.push(
@@ -1003,6 +1210,140 @@ function applyEffect(
         }
         queue.splice(insertIdx, 0, source);
         setStayAtCurrentIndex(true);
+      }
+      break;
+    }
+
+    case 'strip_armor': {
+      // Removes all armor from matching targets for the duration of the current battle ONLY (card.armor untouched)
+      if (effect.target || effect.combinedTargets) {
+        const targets = resolveEffectTargets(effect, source, queue);
+        if (targets.length === 0) {
+          logs.push(
+            createLogEntry(
+              'info',
+              `«${source.card.name}»: у противника нет бронированных существ на поле боя.`,
+              source
+            )
+          );
+        } else {
+          for (const target of targets) {
+            if (isProtectedFromThreat(target, source.card.type, effect.ignoreProtection)) {
+              logs.push(
+                createLogEntry(
+                  'protect',
+                  `«${target.card.name}» защищена от угрозы типа «${getThreatRuName(source.card.type)}» — броня сохранена!`,
+                  source,
+                  target
+                )
+              );
+            } else {
+              target.currentArmor = 0;
+              logs.push(
+                createLogEntry(
+                  'strip_armor',
+                  `«${source.card.name}» снимает всю броню с карты «${target.card.name}» до конца текущего боя!`,
+                  source,
+                  target
+                )
+              );
+            }
+          }
+        }
+      }
+      break;
+    }
+
+    case 'hypnotize': {
+      // Subjugates lowest-initiative unacted enemy creature so its enemy-targeting attacks strike its own allies
+      if (effect.target || effect.combinedTargets) {
+        const targets = resolveEffectTargets(effect, source, queue);
+        if (targets.length === 0) {
+          logs.push(
+            createLogEntry(
+              'info',
+              `«${source.card.name}»: нет подходящих неходивших существ противника для гипноза.`,
+              source
+            )
+          );
+        } else {
+          for (const target of targets) {
+            if (isProtectedFromThreat(target, source.card.type, effect.ignoreProtection)) {
+              logs.push(
+                createLogEntry(
+                  'protect',
+                  `«${target.card.name}» защищена от угрозы типа «${getThreatRuName(source.card.type)}» и не поддаётся гипнозу!`,
+                  source,
+                  target
+                )
+              );
+            } else {
+              target.isHypnotized = true;
+              logs.push(
+                createLogEntry(
+                  'hypnotize',
+                  `«${source.card.name}» подчиняет существо «${target.card.name}» (Инициатива: ${target.currentInitiative}) — на своём ходу оно атакует союзников!`,
+                  source,
+                  target
+                )
+              );
+            }
+          }
+        }
+      }
+      break;
+    }
+
+    case 'reduce_initiative': {
+      // Reduces initiative of matching enemy creatures and dynamically re-sorts unacted remainder of queue
+      if ((effect.target || effect.combinedTargets) && effect.amount) {
+        const targets = resolveEffectTargets(effect, source, queue);
+        if (targets.length === 0) {
+          logs.push(
+            createLogEntry(
+              'info',
+              `«${source.card.name}»: нет подходящих существ противника для снижения инициативы.`,
+              source
+            )
+          );
+        } else {
+          let anyChanged = false;
+          for (const target of targets) {
+            if (isProtectedFromThreat(target, source.card.type, effect.ignoreProtection)) {
+              logs.push(
+                createLogEntry(
+                  'protect',
+                  `«${target.card.name}» защищена от угрозы типа «${getThreatRuName(source.card.type)}» и сохраняет инициативу!`,
+                  source,
+                  target
+                )
+              );
+            } else {
+              const oldInit = target.currentInitiative;
+              target.currentInitiative = Math.max(1, target.currentInitiative - effect.amount);
+              if (target.currentInitiative !== oldInit) {
+                anyChanged = true;
+              }
+              logs.push(
+                createLogEntry(
+                  'reduce_initiative',
+                  `«${source.card.name}» снижает инициативу «${target.card.name}» с ${oldInit} до ${target.currentInitiative}!`,
+                  source,
+                  target
+                )
+              );
+            }
+          }
+
+          if (anyChanged) {
+            const sourceIdx = queue.indexOf(source);
+            if (sourceIdx !== -1 && sourceIdx + 1 < queue.length) {
+              const tail = queue.splice(sourceIdx + 1);
+              tail.sort((a, b) => b.currentInitiative - a.currentInitiative);
+              queue.push(...tail);
+            }
+          }
+        }
       }
       break;
     }
@@ -1089,12 +1430,8 @@ function cleanupEffectsFromDeadCreature(
 
 function getThreatRuName(type: CardType): string {
   switch (type) {
-    case 'technology':
-      return 'Техника';
     case 'creature':
       return 'Существо';
-    case 'incorporeal':
-      return 'Бесплотное';
     case 'magic':
       return 'Заклинание';
     case 'virus':
@@ -1116,13 +1453,16 @@ export function initializeBattleQueue(
     queue.push({
       instanceId: `p1-${card.id}-${index}-${Date.now()}`,
       slotIndex: index,
-      card,
+      card: { ...card },
       owner: 'player1',
       currentRank: card.rank,
       currentInitiative: card.initiative,
+      currentArmor: card.armor ?? 0,
+      currentDodge: card.dodge ?? 0,
       isDestroyed: false,
       isDisabled: false,
       isCancelled: false,
+      isHypnotized: false,
       protectedAgainst: [],
       protectionSources: [],
       cancelSources: [],
@@ -1135,13 +1475,16 @@ export function initializeBattleQueue(
     queue.push({
       instanceId: `p2-${card.id}-${index}-${Date.now()}`,
       slotIndex: index,
-      card,
+      card: { ...card },
       owner: 'player2',
       currentRank: card.rank,
       currentInitiative: card.initiative,
+      currentArmor: card.armor ?? 0,
+      currentDodge: card.dodge ?? 0,
       isDestroyed: false,
       isDisabled: false,
       isCancelled: false,
+      isHypnotized: false,
       protectedAgainst: [],
       protectionSources: [],
       cancelSources: [],

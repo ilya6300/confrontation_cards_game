@@ -74,15 +74,18 @@ export const VFX_THEME_PALETTE: Record<
 export function getVfxArchetypeForCard(card: CardDefinition): VfxArchetype {
   switch (card.id) {
     case 'sniper':
+    case 'pickup_truck':
     case 'army':
     case 'policeman':
-    case 'war_machines':
+    case 'tank':
     case 'war_robots':
     case 'drone_squad':
     case 'reserves':
       return 'sniper_tracer';
     case 'abnormal_lightning':
     case 'ball_lightning':
+    case 'energy_storm':
+    case 'jammer':
       return 'lightning';
     case 'plague':
     case 'terrible_disease':
@@ -92,8 +95,11 @@ export function getVfxArchetypeForCard(card: CardDefinition): VfxArchetype {
     case 'artillery':
     case 'seer':
     case 'artillerist':
+    case 'jet_aviation':
+    case 'heli_aviation':
     case 'natural_disaster':
     case 'dark_sapper':
+    case 'flashbang':
       return 'artillery';
     case 'engineer':
     case 'scientist':
@@ -113,6 +119,10 @@ export function getVfxArchetypeForCard(card: CardDefinition): VfxArchetype {
     case 'demon':
     case 'ghost':
     case 'evil_spirit':
+    case 'witch':
+    case 'dark_veil':
+    case 'hypnosis':
+    case 'great_terror':
       return 'arcane_ritual';
     default:
       return 'melee_strike';
@@ -124,11 +134,18 @@ export function isHeavyShakeCard(card: CardDefinition): boolean {
     card.id === 'artillery' ||
     card.id === 'seer' ||
     card.id === 'artillerist' ||
+    card.id === 'jet_aviation' ||
+    card.id === 'heli_aviation' ||
+    card.id === 'tank' ||
     card.id === 'natural_disaster' ||
     card.id === 'demon' ||
     card.id === 'war_robots' ||
+    card.id === 'stone_golem' ||
     card.id === 'plague' ||
-    card.id === 'abnormal_lightning'
+    card.id === 'abnormal_lightning' ||
+    card.id === 'energy_storm' ||
+    card.id === 'great_terror' ||
+    card.id === 'flashbang'
   );
 }
 

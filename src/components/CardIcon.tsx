@@ -74,10 +74,10 @@ export const CardIcon: React.FC<CardIconProps> = ({ name, className = 'w-16 h-16
         </svg>
       );
 
-    case 'war_machines':
+    case 'tank':
       return (
         <svg viewBox="0 0 100 100" className={className} fill={color}>
-          {/* Armored tank / mobile battery */}
+          {/* Heavy main battle tank */}
           <polygon points="15,48 50,38 75,48 85,60 10,60" />
           <rect x="45" y="30" width="48" height="6" rx="2" />
           {/* Treads */}
@@ -452,6 +452,132 @@ export const CardIcon: React.FC<CardIconProps> = ({ name, className = 'w-16 h-16
           <path d="M50 32 L14 18 L24 54 L40 50 L50 86 L60 50 L76 54 L86 18 Z" />
           <circle cx="44" cy="44" r="3.5" fill="#ef4444" />
           <circle cx="56" cy="44" r="3.5" fill="#ef4444" />
+        </svg>
+      );
+
+    case 'pickup_truck':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          {/* Armored pickup silhouette with roof machine gun */}
+          <path d="M12 62 L16 48 L36 46 L46 34 L66 34 L72 48 L88 50 L88 66 L12 66 Z" />
+          <rect x="52" y="20" width="32" height="5" rx="2" fill="#f97316" />
+          <rect x="46" y="24" width="12" height="10" rx="2" />
+          <circle cx="28" cy="70" r="10" fill="#0f172a" stroke={color} strokeWidth="4" />
+          <circle cx="72" cy="70" r="10" fill="#0f172a" stroke={color} strokeWidth="4" />
+        </svg>
+      );
+
+    case 'jammer':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          {/* Electro-trap emitter & lightning capture arcs */}
+          <path d="M36 74 L50 48 L64 74 Z" />
+          <circle cx="50" cy="42" r="8" fill="#38bdf8" />
+          <path d="M32 28 C 22 38, 22 52, 32 62" fill="none" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
+          <path d="M68 28 C 78 38, 78 52, 68 62" fill="none" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
+          <path d="M22 18 C 8 34, 8 56, 22 72" fill="none" stroke="#06b6d4" strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M78 18 C 92 34, 92 56, 78 72" fill="none" stroke="#06b6d4" strokeWidth="3.5" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'stone_golem':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          {/* Massive obsidian stone golem silhouette with molten core cracks */}
+          <polygon points="36,16 64,16 68,30 32,30" />
+          <polygon points="14,34 86,34 78,66 64,74 36,74 22,66" />
+          <polygon points="10,44 22,38 20,76 8,72" />
+          <polygon points="90,44 78,38 80,76 92,72" />
+          <polygon points="34,74 46,74 44,92 30,92" />
+          <polygon points="54,74 66,74 70,92 56,92" />
+          <polygon points="42,42 58,42 52,60 48,60" fill="#f97316" />
+          <rect x="40" y="21" width="6" height="4" fill="#ef4444" />
+          <rect x="54" y="21" width="6" height="4" fill="#ef4444" />
+        </svg>
+      );
+
+    case 'jet_aviation':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          {/* Supersonic strike jet */}
+          <polygon points="50,10 58,36 88,58 88,68 58,56 56,78 68,88 68,94 50,86 32,94 32,88 44,78 42,56 12,68 12,58 42,36" />
+          <polygon points="50,22 54,38 46,38" fill="#38bdf8" />
+        </svg>
+      );
+
+    case 'heli_aviation':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          {/* Attack helicopter with top rotor */}
+          <rect x="12" y="22" width="76" height="5" rx="2" fill="#38bdf8" />
+          <rect x="47" y="26" width="6" height="12" />
+          <path d="M26 48 C 26 36, 68 36, 76 48 L 84 58 L 28 60 Z" />
+          <polygon points="10,44 28,50 28,56 14,56" />
+          <polygon points="48,42 66,42 72,50 48,50" fill="#0f172a" />
+          <line x1="30" y1="68" x2="72" y2="68" stroke={color} strokeWidth="5" strokeLinecap="round" />
+          <line x1="38" y1="60" x2="36" y2="68" stroke={color} strokeWidth="4" />
+          <line x1="62" y1="60" x2="64" y2="68" stroke={color} strokeWidth="4" />
+        </svg>
+      );
+
+    case 'witch':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          {/* Witch brimmed hat & arcane invisibility crescent */}
+          <polygon points="50,12 30,52 70,52" />
+          <ellipse cx="50" cy="54" rx="36" ry="7" />
+          <path d="M34 64 C 34 78, 66 78, 66 64" fill="none" stroke="#c084fc" strokeWidth="4" strokeLinecap="round" />
+          <circle cx="50" cy="80" r="6" fill="#a855f7" />
+        </svg>
+      );
+
+    case 'dark_veil':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <path d="M50 12 C 74 16, 84 32, 82 56 C 80 76, 50 90, 50 90 C 50 90, 20 76, 18 56 C 16 32, 26 16, 50 12 Z" fill="none" stroke="#a855f7" strokeWidth="5" />
+          <path d="M30 44 Q 50 28, 70 44 Q 50 62, 30 44 Z" fill="#c084fc" />
+          <line x1="26" y1="70" x2="74" y2="26" stroke="#ef4444" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'energy_storm':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="50,14 78,28 74,60 50,86 26,60 22,28" fill="none" stroke="#f97316" strokeWidth="4" strokeDasharray="8 5" />
+          <polygon points="56,18 32,52 50,52 42,84 72,44 54,44" fill="#ef4444" />
+        </svg>
+      );
+
+    case 'hypnosis':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <circle cx="50" cy="50" r="36" fill="none" stroke="#c084fc" strokeWidth="4" />
+          <circle cx="50" cy="50" r="24" fill="none" stroke="#ec4899" strokeWidth="4" strokeDasharray="10 6" />
+          <circle cx="50" cy="50" r="10" fill="#ef4444" />
+        </svg>
+      );
+
+    case 'great_terror':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <path d="M24 38 C 28 16, 72 16, 76 38 C 82 58, 68 82, 50 88 C 32 82, 18 58, 24 38 Z" />
+          <polygon points="34,42 46,48 36,52" fill="#ef4444" />
+          <polygon points="66,42 54,48 64,52" fill="#ef4444" />
+          <path d="M36 66 Q 50 56, 64 66" fill="none" stroke="#ef4444" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'flashbang':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <rect x="38" y="30" width="24" height="44" rx="5" />
+          <path d="M44 20 H64 V28 H44 Z" fill="#38bdf8" />
+          <line x1="14" y1="50" x2="28" y2="50" stroke="#38bdf8" strokeWidth="5" strokeLinecap="round" />
+          <line x1="72" y1="50" x2="86" y2="50" stroke="#38bdf8" strokeWidth="5" strokeLinecap="round" />
+          <line x1="22" y1="26" x2="32" y2="36" stroke="#fbbf24" strokeWidth="4" strokeLinecap="round" />
+          <line x1="78" y1="26" x2="68" y2="36" stroke="#fbbf24" strokeWidth="4" strokeLinecap="round" />
+          <line x1="22" y1="74" x2="32" y2="64" stroke="#fbbf24" strokeWidth="4" strokeLinecap="round" />
+          <line x1="78" y1="74" x2="68" y2="64" stroke="#fbbf24" strokeWidth="4" strokeLinecap="round" />
         </svg>
       );
 

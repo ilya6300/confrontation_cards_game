@@ -11,6 +11,7 @@ import {
 } from '../data/campaign';
 import { GameButton } from './GameButton';
 import { AudioControlsButton } from './AudioControlsButton';
+import { FullscreenButton } from './FullscreenButton';
 import { CornerRivets, LedCounter, RiftDivider } from './TacticalChrome';
 import { sound } from '../utils/sound';
 import {
@@ -242,7 +243,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
   return (
     <div className="h-dvh w-screen overflow-hidden bg-[#090b0e] text-[#e6dac9] flex flex-col select-none">
       {/* Top Brushed-Steel Command Header */}
-      <header className="h-11 px-3 sm:px-4 steel-bar border-x-0 border-t-0 border-b-[#343d47] flex items-center justify-between gap-2 z-30 shrink-0">
+      <header className="h-11 landscape-sm:h-9 px-3 sm:px-4 steel-bar border-x-0 border-t-0 border-b-[#343d47] flex items-center justify-between gap-2 z-30 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
           <GameButton variant="secondary" size="xs" onClick={onBackToFactions}>
             ← Стороны
@@ -300,6 +301,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
           </div>
 
           <AudioControlsButton />
+          <FullscreenButton />
 
           <GameButton variant="secondary" size="xs" onClick={onOpenRules}>
             <BookOpen className="w-3.5 h-3.5 text-[#d9c9b4]" />
@@ -309,9 +311,9 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
       </header>
 
       {/* Main Split Layout: Seamless 20-Stage Tactical Map + Docked Stage Briefing */}
-      <div className="relative flex-1 min-h-0 w-full flex flex-col lg:flex-row overflow-hidden">
+      <div className="relative flex-1 min-h-0 w-full flex flex-col lg:flex-row overflow-hidden campaign-split-layout">
         {/* Interactive Map Canvas */}
-        <div className="relative flex-1 min-h-[260px] lg:min-h-0 w-full overflow-hidden">
+        <div className="relative flex-1 min-h-[260px] lg:min-h-0 w-full overflow-hidden campaign-map-canvas">
           {/* Unified Seamless Tactical Map Artwork */}
           <div
             aria-hidden="true"
@@ -685,8 +687,8 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
 
         {/* Right Docked Tactical Briefing Sidebar */}
         {selectedStage && (
-          <aside className="relative z-30 w-full lg:w-[420px] xl:w-[445px] shrink-0 bg-[#0b0e12] border-t lg:border-t-0 lg:border-l border-[#2c343e] max-h-[50dvh] lg:max-h-full flex flex-col overflow-hidden p-2.5 sm:p-3.5">
-            <div className="relative steel-plate rounded-[6px] p-3.5 sm:p-4 flex flex-col flex-1 min-h-0 overflow-hidden">
+          <aside className="relative z-30 w-full lg:w-[420px] xl:w-[445px] shrink-0 bg-[#0b0e12] border-t lg:border-t-0 lg:border-l border-[#2c343e] max-h-[50dvh] lg:max-h-full flex flex-col overflow-hidden p-2.5 sm:p-3.5 landscape-sm:p-2 campaign-briefing-aside">
+            <div className="relative steel-plate rounded-[6px] p-3.5 sm:p-4 landscape-sm:p-2.5 flex flex-col flex-1 min-h-0 overflow-hidden">
               <CornerRivets
                 inset="sm"
                 tone={

@@ -36,10 +36,11 @@ interface BotDecisionContext {
   enemyHandIds: Set<string>;
   enemyDiscardIds: Set<string>;
   enemyCreatureCount: number;
-  enemyTechCount: number;
-  enemyIncorporealCount: number;
+  enemyArmoredCount: number;
+  enemyDodgeCount: number;
   enemyMagicCount: number;
   enemyMagicShieldCount: number;
+  enemyUnarmoredMagicShieldCount: number;
   enemyHighRankCount: number; // creatures with rank >= 6
   enemyLowMidCreatureCount: number; // creatures with rank <= 4
   botSpellCount: number;
@@ -131,13 +132,24 @@ function buildContext(
   const enemyDiscardIds = new Set(enemy.discard.map((c) => c.id));
 
   const enemyCreatures = enemy.hand.filter((c) => c.type === 'creature');
-  const enemyTech = enemy.hand.filter((c) => c.type === 'technology');
-  const enemyIncorporeal = enemy.hand.filter(
-    (c) => c.type === 'incorporeal' || c.id === 'conjurer'
+  const enemyArmored = enemyCreatures.filter((c) => (c.armor ?? 0) > 0);
+  const enemyDodgeUnits = enemy.hand.filter(
+    (c) => (c.dodge ?? 0) > 0 || c.id === 'conjurer'
   );
   const enemyMagic = enemy.hand.filter((c) => c.type === 'magic');
   const enemyMagicShieldCount = enemy.hand.filter(
-    (c) => c.id === 'engineer' || c.id === 'progressive_science' || c.id === 'scientist'
+    (c) =>
+      c.id === 'engineer' ||
+      c.id === 'progressive_science' ||
+      c.id === 'scientist' ||
+      c.id === 'witch' ||
+      c.id === 'dark_veil'
+  ).length;
+  const enemyUnarmoredMagicShieldCount = enemy.hand.filter(
+    (c) =>
+      c.id === 'engineer' ||
+      c.id === 'progressive_science' ||
+      c.id === 'dark_veil'
   ).length;
   const enemyHighRankCount = enemyCreatures.filter((c) => c.rank >= 6).length;
   const enemyLowMidCreatureCount = enemyCreatures.filter((c) => c.rank <= 4).length;
@@ -165,10 +177,11 @@ function buildContext(
     enemyHandIds,
     enemyDiscardIds,
     enemyCreatureCount: enemyCreatures.length,
-    enemyTechCount: enemyTech.length,
-    enemyIncorporealCount: enemyIncorporeal.length,
+    enemyArmoredCount: enemyArmored.length,
+    enemyDodgeCount: enemyDodgeUnits.length,
     enemyMagicCount: enemyMagic.length,
     enemyMagicShieldCount,
+    enemyUnarmoredMagicShieldCount,
     enemyHighRankCount,
     enemyLowMidCreatureCount,
     botSpellCount,
@@ -191,24 +204,40 @@ function getCardStrategicValue(
   roundNumber = 1,
   maxRounds = DEFAULT_MAX_ROUNDS
 ): number {
-  const oppHasTech = opponentHand.some((c) => c.type === 'technology');
+  const oppHasArmored = opponentHand.some((c) => (c.armor ?? 0) > 0);
   const oppHasWarRobots = opponentHand.some((c) => c.id === 'war_robots');
-  const oppHasIncorporeal = opponentHand.some(
-    (c) => c.type === 'incorporeal' || c.id === 'conjurer'
+  const oppHasDodge = opponentHand.some(
+    (c) => (c.dodge ?? 0) > 0 || c.id === 'conjurer'
   );
   const oppHasCreatures = opponentHand.some((c) => c.type === 'creature');
+  const oppHasLowMidCreatures = opponentHand.some(
+    (c) => c.type === 'creature' && c.rank <= 4
+  );
   const oppHasMagic = opponentHand.some((c) => c.type === 'magic' || c.id === 'old_wizard');
+  const oppHasJammerTarget = opponentHand.some(
+    (c) =>
+      (c.dodge ?? 0) > 0 ||
+      c.id === 'conjurer' ||
+      (c.type === 'magic' && c.initiative < 148)
+  );
 
   // Late game puts heavy emphasis on raw remaining card count (10-round tiebreak rule)
   const lateGameCardBonus = roundNumber >= maxRounds - 2 ? 7 : roundNumber >= maxRounds - 4 ? 3 : 0;
 
   let base = card.isSingleUse ? 10 : 15;
   base += card.rank * 0.75 + (card.initiative / 300) * 3;
+  // Armor points add persistent tactical value
+  if ((card.armor ?? 0) > 0) {
+    base += (card.armor ?? 0) * 3.5;
+  }
 
   switch (card.id) {
     // Dark Side aces & specialists
     case 'demon':
       base = 24;
+      break;
+    case 'stone_golem':
+      base = (card.armor ?? 0) > 0 ? 22 : 17;
       break;
     case 'vampire':
       base = 21;
@@ -221,7 +250,7 @@ function getCardStrategicValue(
       base = oppHasCreatures ? 19 : 9;
       break;
     case 'ghost':
-      base = oppHasCreatures ? 20 : 10;
+      base = oppHasCreatures ? 21 : 11;
       break;
     case 'conjurer':
       base = 19;
@@ -230,7 +259,7 @@ function getCardStrategicValue(
       base = 18;
       break;
     case 'dark_sapper':
-      base = oppHasTech ? 19 : 9;
+      base = oppHasArmored ? 20 : 9;
       break;
     case 'old_wizard':
       base = 16;
@@ -239,19 +268,34 @@ function getCardStrategicValue(
       base = oppHasCreatures ? 16 : 7;
       break;
     case 'natural_disaster':
-      base = oppHasCreatures || oppHasTech ? 14 : 7;
+      base = oppHasCreatures ? 15 : 6;
       break;
     case 'abnormal_lightning':
-      base = oppHasTech ? 14 : 6;
+      base = oppHasArmored ? 15 : 6;
+      break;
+    case 'energy_storm':
+      base = oppHasArmored ? 16 : 5;
+      break;
+    case 'hypnosis':
+      base = oppHasCreatures ? 16 : 6;
+      break;
+    case 'great_terror':
+      base = oppHasCreatures ? 14 : 6;
+      break;
+    case 'dark_veil':
+      base = oppHasMagic ? 16 : 6;
       break;
     case 'hidden_virus':
-      base = oppHasWarRobots ? 15 : 5;
+      base = oppHasWarRobots ? 16 : 5;
       break;
     case 'ball_lightning':
-      base = oppHasTech ? 12 : 5;
+      base = oppHasArmored ? 13 : 5;
       break;
     case 'terrible_disease':
       base = oppHasCreatures ? 11 : 6;
+      break;
+    case 'witch':
+      base = oppHasMagic ? 20 : 12;
       break;
     case 'zombie':
       base = 14;
@@ -263,31 +307,31 @@ function getCardStrategicValue(
 
     // Resistance aces & specialists
     case 'battle_church':
-      base = 25;
+      base = 24;
       break;
     case 'war_robots':
-      base = 23;
+      base = 21 + (card.armor ?? 0) * 2.5;
       break;
     case 'sniper':
-      base = 22;
+      base = 21;
       break;
-    case 'war_machines':
-      base = 20;
+    case 'tank':
+      base = 19 + (card.armor ?? 0) * 3;
       break;
     case 'army':
       base = 19;
       break;
     case 'engineer':
-      base = oppHasMagic ? 18 : 11;
+      base = oppHasMagic ? 20 : 13;
       break;
     case 'scientist':
-      base = oppHasMagic ? 16 : 10;
+      base = oppHasMagic ? 15 : 10;
       break;
     case 'priest':
-      base = oppHasIncorporeal ? 18 : 10;
+      base = oppHasDodge ? 19 : 10;
       break;
     case 'medic':
-      base = 17;
+      base = 13;
       break;
     case 'evacuation':
       base = 16;
@@ -310,11 +354,26 @@ function getCardStrategicValue(
     case 'call_reserves':
       base = 16;
       break;
+    case 'jet_aviation':
+      base = oppHasCreatures ? 16 : 6;
+      break;
+    case 'heli_aviation':
+      base = oppHasCreatures ? 15 : 6;
+      break;
     case 'drone_squad':
       base = oppHasCreatures ? 13 : 6;
       break;
     case 'prayer':
-      base = oppHasIncorporeal ? 13 : 5;
+      base = oppHasDodge ? 14 : 5;
+      break;
+    case 'flashbang':
+      base = oppHasCreatures ? 14 : 6;
+      break;
+    case 'pickup_truck':
+      base = oppHasLowMidCreatures ? 18 : 11;
+      break;
+    case 'jammer':
+      base = oppHasJammerTarget ? 19 : 10;
       break;
     default:
       break;
@@ -345,8 +404,8 @@ const DARK_SIDE_SCHEMES: TacticalScheme[] = [
       if (ctx.enemyHandIds.has('engineer') || ctx.enemyHandIds.has('scientist')) score += 8;
       if (ctx.enemyHandIds.has('seer') || ctx.enemyHandIds.has('priest')) score += 6;
       if (ctx.roundNumber <= 3) score += 8;
-      // Less effective if enemy is heavily skewed to rank 7-8 + tech
-      if (ctx.enemyLowMidCreatureCount === 0 && ctx.enemyTechCount > 0) score -= 24;
+      // Less effective if enemy is heavily skewed to rank 7-8 + armored units
+      if (ctx.enemyLowMidCreatureCount === 0 && ctx.enemyArmoredCount > 0) score -= 24;
       if (getEnemyPlayFrequency(ctx.memory, ['sniper', 'engineer', 'priest', 'seer']) >= 2) {
         score += 9;
       }
@@ -359,30 +418,41 @@ const DARK_SIDE_SCHEMES: TacticalScheme[] = [
     name: 'Эпидемия и пробой рангов',
     slots: [
       ['terrible_disease'],
-      // Finishers that act AFTER Terrible Disease (init 145) and gain critical rank thresholds!
-      ['ghost', 'natural_disaster', 'zombie', 'conjurer'],
-      ['gargoyle', 'rabid_dogs', 'parasite', 'old_wizard', 'vampire'],
+      // Finishers that act AFTER Terrible Disease (init 145): gain rank thresholds AND benefit from stripped Engineer/Scientist shields!
+      ['plague', 'natural_disaster', 'ghost', 'zombie', 'conjurer', 'ball_lightning', 'stone_golem'],
+      ['gargoyle', 'rabid_dogs', 'parasite', 'old_wizard', 'vampire', 'stone_golem'],
     ],
     minMatchedSlots: 2,
     evaluate: (ctx) => {
       if (!ctx.botHandIds.has('terrible_disease')) return -100;
       const hasPostDiseaseFinisher =
-        ctx.botHandIds.has('ghost') ||
+        ctx.botHandIds.has('plague') ||
         ctx.botHandIds.has('natural_disaster') ||
+        ctx.botHandIds.has('ghost') ||
         ctx.botHandIds.has('zombie') ||
-        ctx.botHandIds.has('conjurer');
+        ctx.botHandIds.has('conjurer') ||
+        ctx.botHandIds.has('ball_lightning') ||
+        ctx.botHandIds.has('stone_golem');
       if (!hasPostDiseaseFinisher) return -100;
 
-      let score = 54;
-      // Threshold breakpoints created by -1 rank:
-      // Army (7 -> 6, killed by Natural Disaster), Sniper (6 -> 5, killed by Ghost),
-      // Reserves (5 -> 4, killed by Zombie), Policeman (4 -> 3, killed by Imp)
-      if (ctx.enemyHandIds.has('army') && ctx.botHandIds.has('natural_disaster')) score += 18;
+      let score = 56;
+      // Terrible Disease strips Engineer & Scientist magic protection before Plague / Natural Disaster / Ball Lightning!
+      const enemyHasCreatureShield =
+        ctx.enemyHandIds.has('engineer') || ctx.enemyHandIds.has('scientist');
+      if (
+        enemyHasCreatureShield &&
+        (ctx.botHandIds.has('plague') ||
+          ctx.botHandIds.has('natural_disaster') ||
+          ctx.botHandIds.has('ball_lightning'))
+      ) {
+        score += 18;
+      }
+      if (ctx.enemyHandIds.has('battle_church') && ctx.botHandIds.has('natural_disaster')) score += 12;
       if (ctx.enemyHandIds.has('sniper') && ctx.botHandIds.has('ghost')) score += 15;
       if (ctx.enemyHandIds.has('policeman')) score += 8;
       if (ctx.enemyHandIds.has('reserves') && ctx.botHandIds.has('zombie')) score += 10;
       if (ctx.enemyCreatureCount >= 4) score += 8;
-      if (ctx.enemyCreatureCount <= 1) score -= 26;
+      if (ctx.enemyCreatureCount <= 1) score -= 24;
       if (ctx.roundNumber >= ctx.maxRounds - 1) score -= 12; // conserve single-use unless lethal
       return score;
     },
@@ -390,24 +460,44 @@ const DARK_SIDE_SCHEMES: TacticalScheme[] = [
   {
     id: 'ds_demon_push',
     side: 'dark_side',
-    name: 'Прорыв Демона',
+    name: 'Прорыв Демона и Голема',
     slots: [
-      ['demon'],
-      ['dark_sapper', 'hidden_virus', 'parasite', 'abnormal_lightning', 'gargoyle'],
+      ['demon', 'stone_golem'],
+      ['dark_sapper', 'hidden_virus', 'parasite', 'witch', 'abnormal_lightning', 'gargoyle', 'stone_golem'],
       ['ghost', 'vampire', 'gargoyle', 'rabid_dogs', 'conjurer', 'necromancer'],
     ],
     minMatchedSlots: 2,
     evaluate: (ctx) => {
-      if (!ctx.botHandIds.has('demon')) return -100;
+      if (!ctx.botHandIds.has('demon') && !ctx.botHandIds.has('stone_golem')) return -100;
       let score = 60;
-      // Huge timing window when Battle Church is dead or absent!
-      if (!ctx.enemyHandIds.has('battle_church')) {
-        score += 24;
-      } else if (ctx.enemyRecentIds.has('battle_church')) {
-        // Player likes using Battle Church; be a bit more cautious unless Parasite/Plague threatens
-        score -= 10;
+      if (ctx.botHandIds.has('demon')) {
+        // Huge timing window when Battle Church is dead or absent!
+        if (!ctx.enemyHandIds.has('battle_church')) {
+          score += 22;
+        } else if (ctx.enemyRecentIds.has('battle_church')) {
+          score -= 10;
+        }
       }
-      if (ctx.enemyHandIds.has('army') || ctx.enemyHandIds.has('war_machines')) score += 14;
+      if (ctx.botHandIds.has('stone_golem')) {
+        if (
+          !ctx.enemyHandIds.has('war_robots') &&
+          !ctx.enemyHandIds.has('tank') &&
+          !ctx.enemyHandIds.has('seer')
+        ) {
+          score += 22;
+        } else {
+          score += 8;
+        }
+      }
+      if (
+        ctx.botHandIds.has('witch') &&
+        (ctx.enemyHandIds.has('jet_aviation') ||
+          ctx.enemyHandIds.has('heli_aviation') ||
+          ctx.enemyHandIds.has('drone_squad'))
+      ) {
+        score += 10;
+      }
+      if (ctx.enemyHandIds.has('army') || ctx.enemyHandIds.has('tank')) score += 14;
       if (ctx.enemyCreatureCount >= 3) score += 10;
       if (ctx.enemyHandIds.has('war_robots') && (ctx.botHandIds.has('dark_sapper') || ctx.botHandIds.has('hidden_virus'))) {
         score += 10;
@@ -421,29 +511,32 @@ const DARK_SIDE_SCHEMES: TacticalScheme[] = [
   {
     id: 'ds_anti_tech',
     side: 'dark_side',
-    name: 'Охота на железо',
+    name: 'Пробитие и снятие брони',
     slots: [
-      ['dark_sapper', 'hidden_virus', 'abnormal_lightning', 'ball_lightning'],
-      ['hidden_virus', 'dark_sapper', 'abnormal_lightning', 'demon', 'ball_lightning'],
-      ['vampire', 'ghost', 'gargoyle', 'parasite', 'conjurer', 'rabid_dogs'],
+      ['energy_storm', 'dark_sapper', 'hidden_virus', 'abnormal_lightning', 'ball_lightning'],
+      ['hidden_virus', 'dark_sapper', 'abnormal_lightning', 'demon', 'ball_lightning', 'stone_golem'],
+      ['vampire', 'ghost', 'gargoyle', 'parasite', 'witch', 'conjurer', 'rabid_dogs'],
     ],
     minMatchedSlots: 2,
     evaluate: (ctx) => {
-      if (ctx.enemyTechCount === 0) return -100;
-      let score = 52 + ctx.enemyTechCount * 14;
+      if (ctx.enemyArmoredCount === 0) return -100;
+      let score = 52 + ctx.enemyArmoredCount * 14;
       if (ctx.enemyHandIds.has('war_robots')) score += 12;
-      if (getEnemyPlayFrequency(ctx.memory, ['war_robots', 'war_machines']) >= 1) {
+      if (ctx.botHandIds.has('energy_storm') && (ctx.botHandIds.has('demon') || ctx.botHandIds.has('vampire'))) {
+        score += 12;
+      }
+      if (getEnemyPlayFrequency(ctx.memory, ['war_robots', 'tank']) >= 1) {
         score += 16;
       }
-      if (ctx.enemyRecentIds.has('war_robots') || ctx.enemyRecentIds.has('war_machines')) {
+      if (ctx.enemyRecentIds.has('war_robots') || ctx.enemyRecentIds.has('tank')) {
         score += 10;
       }
-      // If enemy still has magic shields, virus & sapper shine even more
+      // Scientist no longer shields armored units! Only Engineer & Progressive Science block Lightning / Energy Storm
       if (
-        ctx.enemyMagicShieldCount > 0 &&
+        ctx.enemyUnarmoredMagicShieldCount > 0 &&
         (ctx.botHandIds.has('hidden_virus') || ctx.botHandIds.has('dark_sapper'))
       ) {
-        score += 10;
+        score += 12;
       }
       return score;
     },
@@ -453,8 +546,8 @@ const DARK_SIDE_SCHEMES: TacticalScheme[] = [
     side: 'dark_side',
     name: 'Теневой контроль',
     slots: [
-      ['conjurer', 'necromancer', 'old_wizard'],
-      ['necromancer', 'old_wizard', 'ghost', 'conjurer'],
+      ['conjurer', 'necromancer', 'old_wizard', 'witch', 'dark_veil'],
+      ['hypnosis', 'great_terror', 'necromancer', 'old_wizard', 'ghost', 'conjurer', 'witch'],
       ['ghost', 'vampire', 'parasite', 'zombie', 'rabid_dogs', 'gargoyle'],
     ],
     minMatchedSlots: 2,
@@ -469,6 +562,15 @@ const DARK_SIDE_SCHEMES: TacticalScheme[] = [
       }
       if (ctx.botHandIds.has('necromancer') && ctx.botRevivableCount > 0) {
         score += 22;
+      }
+      if ((ctx.botHandIds.has('witch') || ctx.botHandIds.has('dark_veil')) && ctx.enemyMagicCount >= 1) {
+        score += 14;
+      }
+      if (ctx.botHandIds.has('hypnosis') && ctx.enemyCreatureCount >= 2) {
+        score += 14;
+      }
+      if (ctx.botHandIds.has('great_terror') && ctx.enemyCreatureCount >= 3) {
+        score += 10;
       }
       if (ctx.botHandIds.has('old_wizard') && ctx.botSpellCount >= 2) {
         score += 12;
@@ -488,20 +590,25 @@ const DARK_SIDE_SCHEMES: TacticalScheme[] = [
   {
     id: 'ds_plague_wipe',
     side: 'dark_side',
-    name: 'Чумная зачистка',
+    name: 'Чумная зачистка и прорыв',
     slots: [
-      ['plague', 'natural_disaster'],
-      ['gargoyle', 'rabid_dogs', 'parasite', 'vampire'],
-      ['ghost', 'vampire', 'dark_sapper', 'ball_lightning', 'zombie', 'conjurer'],
+      ['plague', 'great_terror', 'hypnosis', 'natural_disaster'],
+      ['gargoyle', 'rabid_dogs', 'parasite', 'vampire', 'witch', 'dark_veil'],
+      ['ghost', 'vampire', 'dark_sapper', 'ball_lightning', 'natural_disaster', 'zombie', 'conjurer'],
     ],
     minMatchedSlots: 2,
     evaluate: (ctx) => {
-      if (!ctx.botHandIds.has('plague') && !ctx.botHandIds.has('natural_disaster')) {
+      if (
+        !ctx.botHandIds.has('plague') &&
+        !ctx.botHandIds.has('natural_disaster') &&
+        !ctx.botHandIds.has('hypnosis')
+      ) {
         return -100;
       }
       let score = 52;
-      if (ctx.enemyHighRankCount >= 2) score += 16; // Battle Church / Army / Sniper
+      if (ctx.enemyHighRankCount >= 2) score += 16; // Battle Church / Army / Sniper / Tank
       if (ctx.enemyHandIds.has('battle_church') && ctx.botHandIds.has('plague')) score += 14;
+      if (ctx.enemyHandIds.has('war_robots') && ctx.botHandIds.has('natural_disaster')) score += 12;
       if (ctx.enemyCreatureCount >= 4) score += 10;
       // Huge opening when Progressive Science is already gone!
       if (!ctx.enemyHandIds.has('progressive_science')) {
@@ -528,30 +635,38 @@ const RESISTANCE_SCHEMES: TacticalScheme[] = [
     side: 'resistance',
     name: 'Бронекулак под прикрытием',
     slots: [
-      ['progressive_science', 'engineer'],
-      ['war_machines', 'war_robots'],
-      ['war_robots', 'war_machines', 'sniper', 'battle_church', 'army'],
+      ['progressive_science', 'engineer', 'jammer'],
+      ['tank', 'war_robots'],
+      ['war_robots', 'tank', 'jet_aviation', 'heli_aviation', 'pickup_truck', 'sniper', 'battle_church', 'army'],
     ],
     minMatchedSlots: 2,
     evaluate: (ctx) => {
-      if (!ctx.botHandIds.has('war_machines') && !ctx.botHandIds.has('war_robots')) {
+      if (!ctx.botHandIds.has('tank') && !ctx.botHandIds.has('war_robots')) {
         return -100;
       }
       let score = 58;
       if (ctx.enemyCreatureCount >= 4) score += 14;
       if (ctx.enemyHandIds.has('demon') && ctx.botHandIds.has('war_robots')) score += 14;
-      if (ctx.enemyHandIds.has('vampire') && ctx.botHandIds.has('war_machines')) score += 10;
+      if (ctx.enemyHandIds.has('vampire') && ctx.botHandIds.has('tank')) score += 10;
+      if (
+        ctx.enemyHandIds.has('stone_golem') &&
+        (ctx.botHandIds.has('tank') || ctx.botHandIds.has('jet_aviation') || ctx.botHandIds.has('heli_aviation'))
+      ) {
+        score += 12;
+      }
       // Safer when Dark Side has already spent anti-tech cards
       if (!ctx.enemyHandIds.has('hidden_virus')) score += 10;
       if (!ctx.enemyHandIds.has('abnormal_lightning')) score += 8;
       if (!ctx.enemyHandIds.has('dark_sapper')) score += 10;
-      // If enemy holds magic anti-tech, having shield boosts this scheme
+      if (ctx.enemyHandIds.has('dark_sapper') && ctx.botHandIds.has('pickup_truck')) score += 8;
+      // If enemy holds magic anti-tech, having shield or jammer boosts this scheme
       if (
         (ctx.enemyHandIds.has('abnormal_lightning') || ctx.enemyHandIds.has('ball_lightning')) &&
         (ctx.botHandIds.has('progressive_science') || ctx.botHandIds.has('engineer'))
       ) {
         score += 10;
       }
+      if (ctx.enemyHandIds.has('ball_lightning') && ctx.botHandIds.has('jammer')) score += 6;
       if (getEnemyPlayFrequency(ctx.memory, ['hidden_virus', 'dark_sapper']) >= 2) {
         score -= 10;
       }
@@ -563,9 +678,9 @@ const RESISTANCE_SCHEMES: TacticalScheme[] = [
     side: 'resistance',
     name: 'Священный бастион',
     slots: [
-      ['battle_church', 'priest'],
+      ['battle_church', 'priest', 'jammer', 'flashbang'],
       ['progressive_science', 'scientist', 'engineer'],
-      ['sniper', 'army', 'medic', 'war_robots', 'priest', 'policeman'],
+      ['sniper', 'pickup_truck', 'army', 'medic', 'war_robots', 'priest', 'policeman', 'flashbang'],
     ],
     minMatchedSlots: 2,
     evaluate: (ctx) => {
@@ -589,21 +704,24 @@ const RESISTANCE_SCHEMES: TacticalScheme[] = [
     name: 'Удар и эвакуация',
     slots: [
       ['evacuation'],
-      ['sniper', 'priest', 'engineer', 'scientist'],
-      ['priest', 'drone_squad', 'war_machines', 'sniper', 'army', 'policeman'],
+      ['sniper', 'pickup_truck', 'priest', 'engineer', 'scientist'],
+      ['jammer', 'priest', 'jet_aviation', 'heli_aviation', 'drone_squad', 'tank', 'sniper', 'pickup_truck', 'army', 'policeman'],
     ],
     minMatchedSlots: 2,
     evaluate: (ctx) => {
       if (!ctx.botHandIds.has('evacuation')) return -100;
       const hasFastAlly =
         ctx.botHandIds.has('sniper') ||
+        ctx.botHandIds.has('pickup_truck') ||
+        ctx.botHandIds.has('jammer') ||
         ctx.botHandIds.has('priest') ||
         ctx.botHandIds.has('engineer') ||
         ctx.botHandIds.has('scientist');
       if (!hasFastAlly) return -100;
 
       let score = 62;
-      if (ctx.botHandIds.has('sniper')) score += 16;
+      if (ctx.botHandIds.has('sniper')) score += 14;
+      if (ctx.botHandIds.has('pickup_truck') && ctx.enemyLowMidCreatureCount >= 2) score += 10;
       if (ctx.enemyHandIds.has('demon') || ctx.enemyHandIds.has('plague') || ctx.enemyHandIds.has('vampire')) {
         score += 14;
       }
@@ -618,14 +736,14 @@ const RESISTANCE_SCHEMES: TacticalScheme[] = [
     name: 'Засада (Холодный расчёт)',
     slots: [
       ['cold_calculation'],
-      ['sniper', 'army', 'battle_church', 'war_machines', 'policeman'],
-      ['medic', 'engineer', 'priest', 'drone_squad', 'call_reserves', 'policeman'],
+      ['sniper', 'pickup_truck', 'army', 'battle_church', 'tank', 'policeman'],
+      ['medic', 'jammer', 'engineer', 'priest', 'jet_aviation', 'heli_aviation', 'drone_squad', 'call_reserves', 'policeman'],
     ],
     minMatchedSlots: 2,
     evaluate: (ctx) => {
       if (!ctx.botHandIds.has('cold_calculation')) return -100;
       const reserveUnits = ctx.bot.hand.filter(
-        (c) => (c.type === 'creature' || c.type === 'technology') && c.id !== 'evacuation'
+        (c) => c.type === 'creature' && c.id !== 'evacuation'
       ).length;
       if (reserveUnits < 3) return -100;
 
@@ -653,14 +771,14 @@ const RESISTANCE_SCHEMES: TacticalScheme[] = [
       let score = 52;
       // Huge synergy with Call Reserves (summons Reserves at init 31 AFTER Artillery at 104!)
       if (ctx.botHandIds.has('call_reserves')) score += 20;
-      if (ctx.enemyHandIds.has('demon') || ctx.enemyHandIds.has('vampire')) score += 14;
+      if (ctx.enemyHandIds.has('demon') || ctx.enemyHandIds.has('vampire') || ctx.enemyHandIds.has('stone_golem')) score += 15;
       if (ctx.enemyCreatureCount >= 5) score += 10;
       // Careful if enemy spams fast Gargoyle/Dogs (285-286) that snipe Artillerist (r3) before 104
       if (getEnemyPlayFrequency(ctx.memory, ['gargoyle', 'rabid_dogs']) >= 2) {
         score -= 8;
       }
-      if (ctx.enemyIncorporealCount >= 2 && !ctx.botHandIds.has('prayer')) {
-        score -= 10; // Artillery doesn't hit Ghost/Evil Spirit
+      if (ctx.enemyDodgeCount >= 2 && !ctx.botHandIds.has('prayer')) {
+        score -= 8; // Ghost/Evil Spirit have 85% dodge vs Artillery
       }
       return score;
     },
@@ -670,16 +788,17 @@ const RESISTANCE_SCHEMES: TacticalScheme[] = [
     side: 'resistance',
     name: 'Волна истощения и реанимация',
     slots: [
-      ['call_reserves', 'reserves', 'medic'],
-      ['army', 'reserves', 'policeman', 'war_robots', 'battle_church'],
-      ['medic', 'policeman', 'sniper', 'drone_squad', 'call_reserves', 'priest'],
+      ['call_reserves', 'reserves', 'medic', 'pickup_truck'],
+      ['army', 'reserves', 'policeman', 'tank', 'war_robots', 'battle_church', 'jammer'],
+      ['medic', 'policeman', 'sniper', 'pickup_truck', 'jet_aviation', 'heli_aviation', 'drone_squad', 'call_reserves', 'priest'],
     ],
     minMatchedSlots: 2,
     evaluate: (ctx) => {
       let score = 60;
       if (ctx.botHandIds.has('call_reserves')) score += 18;
       if (ctx.botHandIds.has('reserves')) score += 12;
-      if (ctx.botHandIds.has('medic')) score += 10;
+      if (ctx.botHandIds.has('medic')) score += 12;
+      if (ctx.botHandIds.has('pickup_truck') && ctx.enemyLowMidCreatureCount >= 2) score += 10;
       if (ctx.roundNumber >= 4) score += 12;
       if (ctx.bot.hand.length <= ctx.enemy.hand.length) score += 10;
       if (ctx.enemyCreatureCount >= 3) score += 8;
@@ -703,45 +822,51 @@ function evaluateTrioSynergy(
   const ids = new Set(trioCards.map((c) => c.id));
   let bonus = 0;
 
-  // --- Resistance synergies & anti-synergies ---
+  // --- Resistance & Dark Side shared magic-shield anti-stack ---
   const magicShieldsInTrio = trioCards.filter(
-    (c) => c.id === 'engineer' || c.id === 'progressive_science' || c.id === 'scientist'
+    (c) =>
+      c.id === 'engineer' ||
+      c.id === 'progressive_science' ||
+      c.id === 'scientist' ||
+      c.id === 'witch' ||
+      c.id === 'dark_veil'
   ).length;
   if (magicShieldsInTrio >= 2) {
     bonus -= 34; // Never waste two magic shields in the same round
   }
 
-  const antiIncorporealInTrio = trioCards.filter(
-    (c) => c.id === 'priest' || c.id === 'prayer' || c.id === 'battle_church'
+  const antiDodgeInTrio = trioCards.filter(
+    (c) => c.id === 'priest' || c.id === 'prayer' || c.id === 'battle_church' || c.id === 'jammer'
   ).length;
-  if (antiIncorporealInTrio >= 2 && ids.has('prayer') && ctx.enemyIncorporealCount <= 1) {
+  if (antiDodgeInTrio >= 2 && ids.has('prayer') && ctx.enemyDodgeCount <= 1) {
     bonus -= 24;
   }
 
   if (ids.has('seer')) {
-    // Artillerist explodes all creatures & tech on the field at init 104!
+    // Artillerist explodes all creatures on the field at init 104!
     if (ids.has('call_reserves')) bonus += 26; // Summons AFTER explosion (init 31)
-    if (ids.has('prayer')) bonus += 12; // Clears Ghost (immune to Artillery) right before 104
+    if (ids.has('prayer')) bonus += 12; // Clears Ghost (85% dodge vs Artillery) right before 104
     if (ids.has('drone_squad')) bonus += 10;
+    if (ids.has('jet_aviation') || ids.has('heli_aviation')) bonus -= 20; // Don't waste airstrikes right before Artillery wipes the board
     if (ids.has('evacuation')) bonus += 14; // Can save a fast ally before 104
     const collateralAllies = trioCards.filter(
       (c) =>
         c.id !== 'seer' &&
         c.id !== 'evacuation' &&
-        (c.type === 'creature' || c.type === 'technology')
+        c.type === 'creature'
     );
     for (const ally of collateralAllies) {
       // Heavy penalty for blowing up our own Battle Church / War Robots / Sniper!
       const isSavedByEvac = ids.has('evacuation') && collateralAllies.length === 1;
       if (!isSavedByEvac) {
-        bonus -= ally.rank >= 6 || ally.type === 'technology' ? 32 : 18;
+        bonus -= ally.rank >= 6 || (ally.armor ?? 0) > 0 ? 32 : 18;
       }
     }
   }
 
   if (ids.has('evacuation')) {
     const evacTargets = trioCards.filter(
-      (c) => c.id !== 'evacuation' && (c.type === 'creature' || c.type === 'technology')
+      (c) => c.id !== 'evacuation' && c.type === 'creature'
     );
     if (evacTargets.length === 0) {
       bonus -= 30;
@@ -754,17 +879,18 @@ function evaluateTrioSynergy(
     const allyCreatures = trioCards.filter((c) => c.id !== 'medic' && c.type === 'creature');
     if (allyCreatures.length === 0) {
       bonus -= 28; // Medic only reanimates allied creatures
-    } else if (allyCreatures.some((c) => c.rank >= 5)) {
+    } else if (allyCreatures.some((c) => c.rank >= 3)) {
+      // With highest_rank targeting and Medic at rank 1, higher-rank allies absorb early hits and Medic revives one
       bonus += 10;
     }
   }
 
   if (ids.has('cold_calculation')) {
-    // Keep high-impact creatures/tech IN HAND for Cold Calculation to swap into!
+    // Keep high-impact creatures IN HAND for Cold Calculation to swap into!
     const remainingUnitsInHand = ctx.bot.hand.filter(
       (c) =>
         !ids.has(c.id) &&
-        (c.type === 'creature' || c.type === 'technology') &&
+        c.type === 'creature' &&
         c.id !== 'evacuation'
     ).length;
     if (remainingUnitsInHand === 0) {
@@ -775,7 +901,7 @@ function evaluateTrioSynergy(
   }
 
   if (
-    (ids.has('war_robots') || ids.has('war_machines')) &&
+    (ids.has('war_robots') || ids.has('tank')) &&
     (ids.has('progressive_science') || ids.has('engineer')) &&
     (ctx.enemyHandIds.has('abnormal_lightning') || ctx.enemyHandIds.has('ball_lightning'))
   ) {
@@ -788,6 +914,22 @@ function evaluateTrioSynergy(
     (ctx.enemyHandIds.has('plague') || ctx.enemyHandIds.has('natural_disaster'))
   ) {
     bonus += 14;
+  }
+
+  if (
+    (ids.has('jet_aviation') || ids.has('heli_aviation')) &&
+    ctx.enemyCreatureCount === 0
+  ) {
+    bonus -= 28;
+  }
+
+  if (
+    ctx.enemyHandIds.has('witch') &&
+    (ids.has('jet_aviation') || ids.has('heli_aviation') || ids.has('drone_squad') || ids.has('prayer'))
+  ) {
+    if (ids.has('sniper') || ids.has('pickup_truck')) {
+      bonus += 12; // Sniper (290) and Pickup (278) can eliminate Witch (rank 4, init 205) before she shields!
+    }
   }
 
   // --- Dark Side synergies & anti-synergies ---
@@ -805,15 +947,17 @@ function evaluateTrioSynergy(
   if (ids.has('terrible_disease')) {
     const rankComboPartners = trioCards.filter(
       (c) =>
-        c.id === 'ghost' ||
+        c.id === 'plague' ||
         c.id === 'natural_disaster' ||
+        c.id === 'ball_lightning' ||
+        c.id === 'ghost' ||
         c.id === 'zombie' ||
         c.id === 'conjurer'
     );
     if (rankComboPartners.length > 0) {
-      bonus += 16;
+      bonus += 18;
     } else {
-      bonus -= 22; // Don't throw Terrible Disease without a post-145 rank-capped follow-up
+      bonus -= 20; // Don't throw Terrible Disease without a post-145 follow-up
     }
   }
 
@@ -829,16 +973,50 @@ function evaluateTrioSynergy(
   }
 
   if (
-    (ids.has('plague') || ids.has('natural_disaster')) &&
+    (ids.has('witch') || ids.has('dark_veil')) &&
+    (ids.has('demon') || ids.has('stone_golem')) &&
+    (ctx.enemyHandIds.has('jet_aviation') || ctx.enemyHandIds.has('heli_aviation'))
+  ) {
+    bonus += 14; // Witch / Dark Veil hides Demon/Golem from Resistance air strikes!
+  }
+
+  if (
+    (ids.has('witch') || ids.has('dark_veil')) &&
+    !ctx.enemyHandIds.has('jet_aviation') &&
+    !ctx.enemyHandIds.has('heli_aviation') &&
+    !ctx.enemyHandIds.has('drone_squad') &&
+    !ctx.enemyHandIds.has('prayer') &&
+    !ctx.enemyHandIds.has('flashbang')
+  ) {
+    bonus -= 14; // Don't burn spell shield when Resistance has no offensive spells left
+  }
+
+  if (
+    ids.has('energy_storm') &&
+    (ids.has('demon') || ids.has('vampire') || ids.has('stone_golem')) &&
+    ctx.enemyArmoredCount > 0
+  ) {
+    bonus += 12; // Energy Storm strips Tank/Robots armor right before Dark Side attackers act
+  }
+
+  if (
+    (ids.has('great_terror') || ids.has('flashbang')) &&
+    ctx.enemyHandIds.has('vampire')
+  ) {
+    bonus += 8; // Flashbang slows Vampire below Medic / mid-speed fighters
+  }
+
+  if (
+    (ids.has('plague') || ids.has('natural_disaster') || ids.has('hypnosis')) &&
     (ids.has('gargoyle') || ids.has('rabid_dogs') || ids.has('parasite')) &&
     (ctx.enemyHandIds.has('engineer') || ctx.enemyHandIds.has('scientist'))
   ) {
-    bonus += 14; // Kills/blocks creature shield before mass spell resolves
+    bonus += 14; // Kills/blocks creature shield before offensive spell resolves
   }
 
   if (
     ids.has('demon') &&
-    (ids.has('dark_sapper') || ids.has('hidden_virus')) &&
+    (ids.has('dark_sapper') || ids.has('hidden_virus') || ids.has('energy_storm')) &&
     ctx.enemyHandIds.has('war_robots')
   ) {
     bonus += 16;
@@ -852,16 +1030,35 @@ function evaluateTrioSynergy(
     bonus -= 14; // Preserve card count in final rounds
   }
 
-  // Avoid completely dead anti-tech / anti-incorporeal / anti-robot cards
+  // Avoid completely dead anti-armor / anti-dodge / anti-robot / conditional spell cards
   if (ids.has('hidden_virus') && !ctx.enemyHandIds.has('war_robots')) bonus -= 35;
   if (
-    (ids.has('abnormal_lightning') || ids.has('ball_lightning') || ids.has('dark_sapper')) &&
-    ctx.enemyTechCount === 0
+    (ids.has('abnormal_lightning') ||
+      ids.has('ball_lightning') ||
+      ids.has('dark_sapper') ||
+      ids.has('energy_storm')) &&
+    ctx.enemyArmoredCount === 0
   ) {
     bonus -= 32;
   }
-  if ((ids.has('prayer') || ids.has('priest')) && ctx.enemyIncorporealCount === 0) {
+  if ((ids.has('hypnosis') || ids.has('great_terror') || ids.has('flashbang')) && ctx.enemyCreatureCount <= 1) {
+    bonus -= 24;
+  }
+  if ((ids.has('prayer') || ids.has('priest')) && ctx.enemyDodgeCount === 0) {
     bonus -= 30;
+  }
+  if (ids.has('jammer')) {
+    const hasSlowEnemyMagic = ctx.enemy.hand.some(
+      (c) => c.type === 'magic' && c.initiative < 148
+    );
+    if (ctx.enemyDodgeCount === 0 && !hasSlowEnemyMagic) {
+      bonus -= 26;
+    } else {
+      bonus += 8;
+    }
+  }
+  if (ids.has('pickup_truck') && ctx.enemyLowMidCreatureCount === 0) {
+    bonus -= 22;
   }
 
   return bonus;
@@ -924,10 +1121,8 @@ function pickFastSimulatedSpell(
   const unprotectedEnemies = enemies.filter((c) => !c.protectedAgainst.includes('magic'));
   if (unprotectedEnemies.length === 0) return undefined;
 
-  const hasEnemyTech = unprotectedEnemies.some((c) => c.card.type === 'technology');
-  const hasEnemyTechR1 = unprotectedEnemies.some(
-    (c) => c.card.type === 'technology' && c.currentRank === 1
-  );
+  const hasEnemyArmored = unprotectedEnemies.some((c) => c.currentArmor > 0);
+  const hasEnemyUnarmored = unprotectedEnemies.some((c) => c.currentArmor === 0);
   const hasHighCreature = unprotectedEnemies.some(
     (c) => c.card.type === 'creature' && c.currentRank >= 7
   );
@@ -941,20 +1136,32 @@ function pickFastSimulatedSpell(
   for (const spell of spells) {
     let s = 0;
     if (spell.id === 'plague') {
-      const kills = unprotectedEnemies.filter((c) => c.card.type === 'creature').length;
-      s = kills * 12 + (hasHighCreature ? 8 : 0);
+      const kills = unprotectedEnemies.filter((c) => c.card.type === 'creature' && c.currentArmor === 0).length;
+      const armorCracks = unprotectedEnemies.filter((c) => c.currentArmor > 0).length;
+      s = kills * 12 + armorCracks * 5 + (hasHighCreature ? 8 : 0);
     } else if (spell.id === 'natural_disaster') {
-      const kills =
-        unprotectedEnemies.filter((c) => c.card.type === 'creature' && c.currentRank <= 6).length +
-        (hasEnemyTechR1 ? 1 : 0);
-      s = kills * 11;
+      const hasCreature = unprotectedEnemies.some((c) => c.card.type === 'creature');
+      s = hasCreature ? 14 : 0;
     } else if (spell.id === 'abnormal_lightning') {
-      const kills = unprotectedEnemies.filter((c) => c.card.type === 'technology').length;
-      s = kills * 14;
+      const kills = unprotectedEnemies.filter((c) => c.currentArmor > 0).length;
+      s = kills * 15;
+    } else if (spell.id === 'energy_storm') {
+      const armoredCount = unprotectedEnemies.filter((c) => c.currentArmor > 0).length;
+      s = armoredCount * 11;
+    } else if (spell.id === 'hypnosis') {
+      const unactedCreatures = unprotectedEnemies.filter(
+        (c) => c.card.type === 'creature' && !c.hasActed
+      );
+      s = unactedCreatures.length > 0 ? 13 : 0;
+    } else if (spell.id === 'great_terror') {
+      const enemyCreatures = unprotectedEnemies.filter((c) => c.card.type === 'creature').length;
+      s = enemyCreatures * 5;
+    } else if (spell.id === 'dark_veil') {
+      s = queue.some((c) => c.owner === owner && !c.isDestroyed && !c.isEvacuated && !c.protectedAgainst.includes('magic')) ? 8 : 0;
     } else if (spell.id === 'ball_lightning') {
-      s = hasEnemyTech ? 12 : 0;
+      s = hasEnemyArmored ? 13 : 0;
     } else if (spell.id === 'terrible_disease') {
-      s = hasMidCreature || hasHighCreature ? 6 : 0;
+      s = hasMidCreature || hasHighCreature || !hasEnemyUnarmored ? 6 : 0;
     }
     if (s > bestScore) {
       bestScore = s;
@@ -970,7 +1177,7 @@ function pickFastSimulatedColdCalc(
   owner: 'player1' | 'player2'
 ): CardDefinition | undefined {
   const units = hand.filter(
-    (c) => (c.type === 'creature' || c.type === 'technology') && c.id !== 'evacuation'
+    (c) => c.type === 'creature' && c.id !== 'evacuation'
   );
   if (units.length === 0) return undefined;
 
@@ -978,11 +1185,11 @@ function pickFastSimulatedColdCalc(
   const hasDemonOrWizard = enemies.some(
     (c) => c.card.id === 'demon' || c.card.id === 'old_wizard'
   );
-  const hasIncorporeal = enemies.some((c) => c.card.type === 'incorporeal');
+  const hasDodgeEnemy = enemies.some((c) => c.currentDodge > 0);
   const hasBigMagic = enemies.some(
     (c) => !c.hasActed && (c.card.id === 'plague' || c.card.id === 'natural_disaster' || c.card.id === 'abnormal_lightning')
   );
-  const hasAntiTech = enemies.some(
+  const hasAntiArmor = enemies.some(
     (c) =>
       !c.hasActed &&
       (c.card.id === 'hidden_virus' ||
@@ -995,12 +1202,27 @@ function pickFastSimulatedColdCalc(
   let bestScore = -999;
 
   for (const unit of units) {
-    let s = unit.rank * 2 + (unit.type === 'technology' ? 8 : 0);
-    if (unit.id === 'battle_church' && (hasDemonOrWizard || hasIncorporeal)) s += 26;
-    if (unit.id === 'priest' && hasIncorporeal) s += 20;
-    if (unit.id === 'war_robots') s += hasAntiTech ? -10 : 22;
-    if (unit.id === 'war_machines') s += hasAntiTech ? -8 : 16;
-    if ((unit.id === 'engineer' || unit.id === 'scientist') && hasBigMagic) s += 18;
+    let s = unit.rank * 2 + (unit.armor ?? 0) * 6;
+    if (unit.id === 'battle_church' && (hasDemonOrWizard || hasDodgeEnemy)) s += 26;
+    if (unit.id === 'priest' && hasDodgeEnemy) s += 20;
+    if (unit.id === 'war_robots') s += hasAntiArmor ? -10 : 22;
+    if (unit.id === 'tank') s += hasAntiArmor ? -8 : 17;
+    if (
+      unit.id === 'jammer' &&
+      enemies.some(
+        (c) => !c.hasActed && (c.currentDodge > 0 || c.card.type === 'magic')
+      )
+    ) {
+      s += 18;
+    }
+    if (
+      unit.id === 'pickup_truck' &&
+      enemies.some((c) => c.card.type === 'creature' && c.currentRank <= 4)
+    ) {
+      s += 16;
+    }
+    if (unit.id === 'engineer' && hasBigMagic) s += 22;
+    if (unit.id === 'scientist' && hasBigMagic) s += 14;
     if (unit.id === 'seer') s -= 6;
     if (s > bestScore) {
       bestScore = s;
@@ -1030,7 +1252,7 @@ function pickFastSimulatedConjurer(
       (c.card.id === 'army' ||
         c.card.id === 'policeman' ||
         c.card.id === 'war_robots' ||
-        c.card.id === 'war_machines' ||
+        c.card.id === 'tank' ||
         c.card.id === 'battle_church')
   );
   if (impThreatened) return evilSpirit;
@@ -1050,7 +1272,7 @@ function pickFastSimulatedEvacuate(
       c.instanceId !== sourceInstanceId &&
       !c.isDestroyed &&
       !c.isEvacuated &&
-      (c.card.type === 'creature' || c.card.type === 'technology')
+      c.card.type === 'creature'
   );
   if (allies.length === 0) return null;
 
@@ -1190,7 +1412,9 @@ function runBattleSimulationFromIndex(
       }
     }
 
-    const res = executeCardTurn(idx, queue, p1, p2, rep, rev, evac, sum);
+    const res = executeCardTurn(idx, queue, p1, p2, rep, rev, evac, sum, {
+      deterministicDodge: true,
+    });
     queue = res.queue;
     p1 = { ...p1, hand: res.player1Hand, discard: res.player1Discard };
     p2 = { ...p2, hand: res.player2Hand, discard: res.player2Discard };
@@ -1377,12 +1601,42 @@ function isSituationallyUsableInSlot(
   }
   if (cardId === 'hidden_virus' && !ctx.enemyHandIds.has('war_robots')) return false;
   if (
-    (cardId === 'abnormal_lightning' || cardId === 'ball_lightning' || cardId === 'dark_sapper') &&
-    ctx.enemyTechCount === 0
+    (cardId === 'abnormal_lightning' ||
+      cardId === 'ball_lightning' ||
+      cardId === 'dark_sapper' ||
+      cardId === 'energy_storm') &&
+    ctx.enemyArmoredCount === 0
   ) {
     return false;
   }
-  if ((cardId === 'prayer' || cardId === 'priest') && ctx.enemyIncorporealCount === 0) {
+  if (cardId === 'dark_veil' && ctx.enemyMagicCount === 0) {
+    return false;
+  }
+  if (
+    (cardId === 'hypnosis' || cardId === 'great_terror' || cardId === 'flashbang') &&
+    ctx.enemyCreatureCount === 0
+  ) {
+    return false;
+  }
+  if ((cardId === 'prayer' || cardId === 'priest') && ctx.enemyDodgeCount === 0) {
+    return false;
+  }
+  if (cardId === 'jammer') {
+    const hasSlowEnemyMagic = ctx.enemy.hand.some(
+      (c) => c.type === 'magic' && c.initiative < 148
+    );
+    if (ctx.enemyDodgeCount === 0 && !hasSlowEnemyMagic) return false;
+  }
+  if (cardId === 'pickup_truck' && ctx.enemyLowMidCreatureCount === 0) {
+    return false;
+  }
+  if (
+    (cardId === 'jet_aviation' ||
+      cardId === 'heli_aviation' ||
+      cardId === 'drone_squad' ||
+      cardId === 'natural_disaster') &&
+    ctx.enemyCreatureCount === 0
+  ) {
     return false;
   }
   return true;
@@ -1811,9 +2065,7 @@ export function selectBotColdCalculationCard(
   botState?: PlayerState,
   enemyState?: PlayerState
 ): CardDefinition | undefined {
-  const eligible = botHand.filter(
-    (c) => c.type === 'creature' || c.type === 'technology'
-  );
+  const eligible = botHand.filter((c) => c.type === 'creature');
   if (eligible.length === 0) return undefined;
 
   if (!queue || !currentCard) {
@@ -1822,12 +2074,12 @@ export function selectBotColdCalculationCard(
     const sorted = [...finalPool].sort((a, b) => {
       const scoreA =
         a.rank * 3 +
-        (a.type === 'technology' ? 14 : 0) +
+        (a.armor ?? 0) * 10 +
         (a.id === 'war_robots' || a.id === 'battle_church' || a.id === 'army' ? 10 : 0) +
         a.initiative / 80;
       const scoreB =
         b.rank * 3 +
-        (b.type === 'technology' ? 14 : 0) +
+        (b.armor ?? 0) * 10 +
         (b.id === 'war_robots' || b.id === 'battle_church' || b.id === 'army' ? 10 : 0) +
         b.initiative / 80;
       return scoreB - scoreA;
@@ -1934,7 +2186,7 @@ export function selectBotReviveCard(
   if (eligible.length === 0) return undefined;
 
   const enemyHand = enemyState?.hand ?? [];
-  const enemyHasTech = enemyHand.some((c) => c.type === 'technology');
+  const enemyHasArmored = enemyHand.some((c) => (c.armor ?? 0) > 0);
   const enemyHasWarRobots = enemyHand.some((c) => c.id === 'war_robots');
   const enemyHasFastKey = enemyHand.some(
     (c) => c.id === 'sniper' || c.id === 'engineer' || c.id === 'priest' || c.id === 'battle_church'
@@ -1945,7 +2197,7 @@ export function selectBotReviveCard(
 
   const scored = eligible.map((card) => {
     let score = getCardStrategicValue(card, enemyHand);
-    if (card.id === 'dark_sapper' && enemyHasTech) score += enemyHasWarRobots ? 12 : 8;
+    if (card.id === 'dark_sapper' && enemyHasArmored) score += enemyHasWarRobots ? 12 : 8;
     if (card.id === 'vampire' && enemyHand.some((c) => c.type === 'creature' && c.rank <= 6)) {
       score += 8;
     }
@@ -1978,7 +2230,7 @@ export function selectBotEvacuateCard(
       !c.isEvacuated &&
       c.card.id !== 'evacuation' &&
       c.instanceId !== sourceInstanceId &&
-      (c.card.type === 'creature' || c.card.type === 'technology')
+      c.card.type === 'creature'
   );
   if (alliedTargets.length === 0) return undefined;
 

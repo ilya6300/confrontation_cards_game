@@ -20,6 +20,8 @@ export type CombatArchetype =
 
 export type CombatStatusSoundKind =
   | 'destroy'
+  | 'armor_break'
+  | 'dodge'
   | 'reduce_rank'
   | 'cancel'
   | 'disable'
@@ -1641,6 +1643,50 @@ class AtmosphericSoundEngine {
           filterType: 'highpass',
           freqStart: 1900,
           reverbSend: 0.4,
+        });
+        break;
+
+      case 'armor_break':
+        // Metallic clang & armor fracture
+        this.triggerTone({
+          type: 'triangle',
+          freqStart: 540,
+          freqEnd: 175,
+          duration: 0.22,
+          gain: 0.28,
+          attack: 0.002,
+          reverbSend: 0.35,
+        });
+        this.triggerNoiseBurst({
+          duration: 0.14,
+          delay: 0.01,
+          gain: 0.24,
+          filterType: 'bandpass',
+          freqStart: 2400,
+          freqEnd: 850,
+          q: 1.8,
+          reverbSend: 0.3,
+        });
+        break;
+
+      case 'dodge':
+        // Ethereal ghost phase-evasion whoosh
+        this.triggerNoiseBurst({
+          duration: 0.2,
+          gain: 0.18,
+          filterType: 'bandpass',
+          freqStart: 620,
+          freqEnd: 2600,
+          q: 2.2,
+          reverbSend: 0.45,
+        });
+        this.triggerTone({
+          type: 'sine',
+          freqStart: 420,
+          freqEnd: 780,
+          duration: 0.16,
+          gain: 0.12,
+          reverbSend: 0.45,
         });
         break;
 

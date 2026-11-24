@@ -3,22 +3,32 @@ import { CardDefinition, CardType } from '../types/game';
 import { getCardById } from '../data/cards';
 import { GameButton } from './GameButton';
 import { CornerRivets, LedCounter } from './TacticalChrome';
+import { CardArtSyncOverlay } from './CardArtSyncOverlay';
 import {
   Check,
   X,
   Shield,
+  ShieldAlert,
+  Wind,
   ZapOff,
   Ban,
   Skull,
   LogOut,
   ArrowDown,
+  BrainCircuit,
+  Plus,
+  Minus,
 } from 'lucide-react';
 
 export interface InspectBattleStatus {
   currentRank: number;
+  currentInitiative?: number;
+  currentArmor?: number;
+  currentDodge?: number;
   isDestroyed: boolean;
   isDisabled: boolean;
   isCancelled: boolean;
+  isHypnotized?: boolean;
   isEvacuated?: boolean;
   protectedAgainst: CardType[];
 }
@@ -32,11 +42,20 @@ export interface CardInspectModalState {
   showRuleDetails?: boolean;
 }
 
+export interface CardInspectDeckAction {
+  isInDeck: boolean;
+  isDeckFull: boolean;
+  deckCount: number;
+  maxDeckSize: number;
+  onToggle: () => void;
+}
+
 interface CardInspectModalProps {
   inspectState: CardInspectModalState | null;
   isSelected?: boolean;
   selectedCount?: number;
   maxSelectable?: number;
+  deckAction?: CardInspectDeckAction;
   onConfirmSelect?: () => void;
   onClose: () => void;
 }
@@ -44,16 +63,12 @@ interface CardInspectModalProps {
 const THREAT_LABELS: Record<CardType, string> = {
   magic: 'Заклинаний',
   virus: 'Вируса',
-  technology: 'Техники',
-  incorporeal: 'Бесплотных',
   creature: 'Существ',
 };
 
 const TYPE_LABELS_SINGULAR: Record<CardType, string> = {
   magic: 'Заклинание',
   virus: 'Вирус',
-  technology: 'Техника',
-  incorporeal: 'Бесплотное',
   creature: 'Существо',
 };
 
@@ -62,6 +77,7 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
   isSelected = false,
   selectedCount = 0,
   maxSelectable = 3,
+  deckAction,
   onConfirmSelect,
   onClose,
 }) => {
@@ -79,20 +95,46 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
   if (!inspectState) return null;
 
   const { card, mode, ownerLabel, battleStatus, showRuleDetails } = inspectState;
-  const frontImage = getCardById(card.id)?.image ?? card.image;
+  const canonicalCard = getCardById(card.id) ?? card;
+  const frontImage = canonicalCard.image ?? card.image;
   const isHandSelect = mode === 'hand_select';
   const limitReached = !isSelected && selectedCount >= maxSelectable;
   const isRankReduced =
-    battleStatus !== undefined && battleStatus.currentRank < card.rank;
+    battleStatus !== undefined && battleStatus.currentRank < canonicalCard.rank;
+  const isInitiativeReduced =
+    battleStatus?.currentInitiative !== undefined &&
+    battleStatus.currentInitiative < canonicalCard.initiative;
+
+  const canonicalArmor = canonicalCard.armor ?? 0;
+  const liveArmor =
+    battleStatus?.currentArmor !== undefined
+      ? battleStatus.currentArmor
+      : card.armor ?? 0;
+  const isArmorTemporarilyStripped =
+    canonicalArmor > 0 && liveArmor === 0 && (card.armor ?? 0) > 0;
+  const isArmorDamaged = canonicalArmor > 0 && liveArmor < canonicalArmor;
+  const showArmorBadge = canonicalArmor > 0 || liveArmor > 0;
+
+  const canonicalDodge = canonicalCard.dodge ?? 0;
+  const liveDodge =
+    battleStatus?.currentDodge !== undefined
+      ? battleStatus.currentDodge
+      : card.dodge ?? 0;
+  const isDodgeStripped = canonicalDodge > 0 && liveDodge <= 0;
+  const showDodgeBadge = canonicalDodge > 0 || liveDodge > 0;
 
   const hasBattleBadges = Boolean(
-    battleStatus &&
-      (isRankReduced ||
-        battleStatus.protectedAgainst.length > 0 ||
-        battleStatus.isDisabled ||
-        battleStatus.isCancelled ||
-        battleStatus.isDestroyed ||
-        battleStatus.isEvacuated)
+    showArmorBadge ||
+      showDodgeBadge ||
+      (battleStatus &&
+        (isRankReduced ||
+          isInitiativeReduced ||
+          battleStatus.protectedAgainst.length > 0 ||
+          battleStatus.isHypnotized ||
+          battleStatus.isDisabled ||
+          battleStatus.isCancelled ||
+          battleStatus.isDestroyed ||
+          battleStatus.isEvacuated))
   );
 
   return (
@@ -118,9 +160,9 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
       {/* Main Content Container (stops backdrop click propagation) */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex flex-col items-center justify-center gap-3 sm:gap-4 max-w-full max-h-full animate-card-inspect"
+        className="flex flex-col items-center justify-center gap-3 sm:gap-4 max-w-full max-h-full animate-card-inspect landscape-inspect-layout"
       >
-        {/* Owner & Live Battlefield Status Strip (when inspecting a card on the clash table) */}
+        {/* Owner & Live Battlefield Status Strip */}
         {(ownerLabel || hasBattleBadges) && (
           <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 max-w-[92vw] text-xs">
             {ownerLabel && (
@@ -128,10 +170,52 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
                 {ownerLabel}
               </span>
             )}
+            {showArmorBadge && (
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[3px] border text-[11px] font-semibold ${
+                  liveArmor === 0
+                    ? 'bg-[#281012]/95 border-[#d64a42] text-[#fca5a5]'
+                    : isArmorDamaged
+                    ? 'bg-[#2a1a0d]/95 border-[#e5923e] text-[#fde68a]'
+                    : 'bg-[#1a1812]/95 border-[#d49a45] text-[#f7dca8]'
+                }`}
+              >
+                {isArmorDamaged ? (
+                  <ShieldAlert className="w-3 h-3" />
+                ) : (
+                  <Shield className="w-3 h-3" />
+                )}
+                {liveArmor === 0
+                  ? isArmorTemporarilyStripped
+                    ? `Броня снята до конца боя (0/${canonicalArmor})`
+                    : `Броня полностью пробита (0/${canonicalArmor})`
+                  : isArmorDamaged
+                  ? `Броня: ${liveArmor}/${canonicalArmor}`
+                  : `Броня: ${liveArmor}`}
+              </span>
+            )}
+            {showDodgeBadge && (
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[3px] border text-[11px] font-semibold ${
+                  isDodgeStripped
+                    ? 'bg-[#1e1816]/95 border-[#756861] text-[#b8aca4]'
+                    : 'bg-[#1d142c]/95 border-[#9f75e8] text-[#e9d5ff]'
+                }`}
+              >
+                <Wind className="w-3 h-3" />
+                {isDodgeStripped ? 'Уворот снят (0%)' : `Уворот: ${liveDodge}%`}
+              </span>
+            )}
             {battleStatus && isRankReduced && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[3px] led-readout border-[#ff5247] font-led text-[11px] font-bold">
                 <ArrowDown className="w-3 h-3" />
-                Ранг снижен: {battleStatus.currentRank} (был {card.rank})
+                Ранг снижен: {battleStatus.currentRank} (был {canonicalCard.rank})
+              </span>
+            )}
+            {battleStatus && isInitiativeReduced && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[3px] bg-[#2a121b]/95 border border-[#fb7185] text-[#fecdd3] font-led text-[11px] font-bold">
+                <ArrowDown className="w-3 h-3" />
+                Инициатива снижена: {battleStatus.currentInitiative} (была {canonicalCard.initiative})
               </span>
             )}
             {battleStatus?.protectedAgainst.map((threat, idx) => (
@@ -143,10 +227,16 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
                 Защита от {THREAT_LABELS[threat]}
               </span>
             ))}
+            {battleStatus?.isHypnotized && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[3px] bg-[#340d1b]/95 border border-[#f43f5e] text-[#ffd9e2] text-[11px] font-semibold">
+                <BrainCircuit className="w-3 h-3 text-[#fb7185]" />
+                Под гипнозом — атакует союзников
+              </span>
+            )}
             {battleStatus?.isDisabled && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[3px] bg-[#271810]/95 border border-[#d67a3e] text-[#f0d5be] text-[11px] font-semibold">
                 <ZapOff className="w-3 h-3 text-[#e89458]" />
-                Отключена
+                Отключена (уворот не действует)
               </span>
             )}
             {battleStatus?.isCancelled && (
@@ -171,37 +261,50 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
         )}
 
         {/* Full-Screen Card Artwork (exact native proportions, zero distortion) */}
-        <div className="relative flex items-center justify-center">
+        <div
+          className={`relative card-art-container flex items-center justify-center shrink-0 ${
+            isHandSelect
+              ? 'inspect-card-select'
+              : showRuleDetails
+              ? 'inspect-card-rules'
+              : 'inspect-card-full'
+          }`}
+        >
           <img
             src={frontImage}
-            alt={card.name}
+            alt={canonicalCard.name}
             referrerPolicy="no-referrer"
             draggable={false}
-            className={`${
-              isHandSelect
-                ? 'max-h-[64dvh] sm:max-h-[70dvh] max-w-[90vw]'
-                : showRuleDetails
-                ? 'max-h-[58dvh] sm:max-h-[64dvh] max-w-[90vw]'
-                : 'max-h-[76dvh] sm:max-h-[82dvh] max-w-[92vw]'
-            } w-auto h-auto object-contain block select-none pointer-events-none ${
+            className={`w-full h-full object-contain block select-none pointer-events-none rounded-[7.5%/5.3%] ${
               isHandSelect && isSelected
                 ? 'drop-shadow-[0_0_26px_rgba(92,199,212,0.75)]'
                 : 'drop-shadow-[0_24px_50px_rgba(0,0,0,0.95)]'
             }`}
           />
+          <CardArtSyncOverlay card={canonicalCard} />
           {isHandSelect && isSelected && (
-            <div className="absolute -top-2.5 -left-2.5 btn-chamfer-sm bg-gradient-to-b from-[#2f7d87] to-[#17424a] text-[#effbfc] font-bold w-8 h-8 flex items-center justify-center text-sm shadow-xl border border-[#8ad8e3]">
+            <div className="absolute -top-2.5 -left-2.5 z-10 btn-chamfer-sm bg-gradient-to-b from-[#2f7d87] to-[#17424a] text-[#effbfc] font-bold w-8 h-8 flex items-center justify-center text-sm shadow-xl border border-[#8ad8e3]">
               ✓
             </div>
           )}
         </div>
 
-        {/* Bottom Prompt / Rule Details / Action Buttons — Bolted Gunmetal Console */}
+        {/* Bottom / Side Prompt, Rule Details & Action Buttons — Bolted Gunmetal Console */}
+        <div className="flex flex-col items-center gap-2.5 landscape-sm:max-w-sm">
+        {(ownerLabel || hasBattleBadges) && (
+          <div className="hidden landscape-sm:flex flex-wrap items-center justify-center gap-1.5 text-xs">
+            {ownerLabel && (
+              <span className="px-2.5 py-0.5 rounded-[3px] steel-bar font-display font-semibold uppercase tracking-[0.08em] text-[11px] text-[#ece2d3]">
+                {ownerLabel}
+              </span>
+            )}
+          </div>
+        )}
         {isHandSelect ? (
-          <div className="relative w-full max-w-md px-5 py-3.5 rounded-[6px] steel-plate flex flex-col items-center gap-2.5 text-center">
+          <div className="relative w-full max-w-md px-5 py-3.5 landscape-sm:p-3.5 rounded-[6px] steel-plate flex flex-col items-center gap-2.5 text-center">
             <CornerRivets inset="sm" />
             <div className="space-y-1">
-              <div className="font-display text-base sm:text-lg font-semibold uppercase text-[#efe5d7] tracking-[0.07em]">
+              <div className="font-display text-base sm:text-lg landscape-sm:text-sm font-semibold uppercase text-[#efe5d7] tracking-[0.07em]">
                 {isSelected ? 'Убрать эту карту из выбора?' : 'Выбрать эту карту?'}
               </div>
               {limitReached && (
@@ -242,20 +345,56 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
             </div>
           </div>
         ) : showRuleDetails ? (
-          <div className="relative w-full max-w-md px-4 py-3 rounded-[6px] steel-plate flex flex-col items-center gap-2 text-center">
+          <div className="relative w-full max-w-md px-4 py-3 landscape-sm:p-3 rounded-[6px] steel-plate flex flex-col items-center gap-2 text-center">
             <CornerRivets inset="sm" />
             <div className="font-led text-[11px] text-[#9eb0bd] uppercase tracking-[0.08em]">
-              {TYPE_LABELS_SINGULAR[card.type]} · Ранг {card.rank} · ⚡{card.initiative}
-              {card.isSingleUse ? ' · Одноразовая' : ''}
-              {card.isHiddenSpell ? ' · Скрытая' : ''}
+              {TYPE_LABELS_SINGULAR[canonicalCard.type]} · Ранг {canonicalCard.rank} · ⚡{canonicalCard.initiative}
+              {canonicalArmor > 0 ? ` · Броня ${canonicalArmor}` : ''}
+              {canonicalDodge > 0 ? ` · Уворот ${canonicalDodge}%` : ''}
+              {canonicalCard.isSingleUse ? ' · Одноразовая' : ''}
+              {canonicalCard.isHiddenSpell ? ' · Скрытая' : ''}
             </div>
             <p className="text-xs sm:text-sm text-[#e5ddd1] leading-snug">
-              {card.description}
+              {canonicalCard.description}
             </p>
-            <GameButton variant="secondary" size="sm" onClick={onClose}>
-              <X className="w-3.5 h-3.5" />
-              <span>Закрыть</span>
-            </GameButton>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 w-full">
+              {deckAction && (
+                <GameButton
+                  variant={deckAction.isInDeck ? 'crimson' : 'emerald'}
+                  size="sm"
+                  withOrnaments
+                  disabled={!deckAction.isInDeck && deckAction.isDeckFull}
+                  onClick={() => {
+                    deckAction.onToggle();
+                    onClose();
+                  }}
+                >
+                  {deckAction.isInDeck ? (
+                    <>
+                      <Minus className="w-3.5 h-3.5" />
+                      <span>
+                        Убрать из колоды ({deckAction.deckCount}/{deckAction.maxDeckSize})
+                      </span>
+                    </>
+                  ) : deckAction.isDeckFull ? (
+                    <span>
+                      Колода полная ({deckAction.deckCount}/{deckAction.maxDeckSize})
+                    </span>
+                  ) : (
+                    <>
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>
+                        Добавить в колоду ({deckAction.deckCount}/{deckAction.maxDeckSize})
+                      </span>
+                    </>
+                  )}
+                </GameButton>
+              )}
+              <GameButton variant="secondary" size="sm" onClick={onClose}>
+                <X className="w-3.5 h-3.5" />
+                <span>Закрыть</span>
+              </GameButton>
+            </div>
           </div>
         ) : (
           <GameButton variant="secondary" size="md" onClick={onClose}>
@@ -263,6 +402,7 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
             <span>Закрыть</span>
           </GameButton>
         )}
+        </div>
       </div>
     </div>
   );

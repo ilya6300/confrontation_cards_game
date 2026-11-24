@@ -1,5 +1,5 @@
 import React from 'react';
-import { CardSide, DefeatReason } from '../types/game';
+import { BattleFormat, CardSide, DefeatReason } from '../types/game';
 import { GameButton } from './GameButton';
 import { CornerRivets, LedCounter, RiftDivider } from './TacticalChrome';
 import {
@@ -23,6 +23,7 @@ interface GameOverModalProps {
   defeatReason?: DefeatReason;
   isDraw?: boolean;
   isBotMode?: boolean;
+  battleFormat?: BattleFormat;
   finalCardCounts?: {
     player1: number;
     player2: number;
@@ -49,6 +50,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   defeatReason = 'empty_hand',
   isDraw = false,
   isBotMode = false,
+  battleFormat,
   finalCardCounts,
   isCampaign = false,
   campaignStageId,
@@ -75,29 +77,36 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
     !isSurrender &&
     (isCampaign || isBotMode ? isPlayer1Winner : winnerSide === 'resistance');
 
+  const formatTitle =
+    battleFormat === 'custom_15'
+      ? 'Битва (15 карт)'
+      : battleFormat === 'all_cards'
+      ? 'Куча-мала'
+      : 'Битва';
+
   const kickerLabel = isDraw
     ? isCampaign
       ? `Этап ${campaignStageId} · Ничья`
       : isTurnLimit
-      ? 'Итог 10 ходов · Ничья'
-      : 'Бой завершён · Ничья'
+      ? `${formatTitle} · Ничья на 10-м ходу`
+      : `${formatTitle} · Ничья`
     : isSurrender
     ? isCampaign
       ? `Этап ${campaignStageId} · Выход из боя`
-      : 'Досрочное завершение'
+      : `${formatTitle} · Досрочно`
     : isTurnLimit
     ? isCampaign
       ? isPlayer1Winner
         ? `Этап ${campaignStageId} · Итог 10 ходов`
         : `Этап ${campaignStageId} · Поражение по картам`
-      : 'Итог 10 ходов · Подсчёт карт'
+      : `${formatTitle} · Итог 10 ходов`
     : isCampaign
     ? isPlayer1Winner
       ? hasNextCampaignStage
         ? `Этап ${campaignStageId} пройден`
         : 'Кампания завершена'
       : `Этап ${campaignStageId} · Поражение`
-    : 'Битва завершена';
+    : `${formatTitle} завершена`;
 
   const headlineText = isDraw
     ? 'Ничья по итогам боя'
@@ -135,9 +144,9 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
     : undefined;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#05070a]/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-[#05070a]/90 backdrop-blur-md flex items-center justify-center p-4 landscape-sm:p-2">
       <div
-        className={`relative w-full max-w-md steel-plate rounded-[6px] p-6 flex flex-col items-center text-center overflow-hidden ${
+        className={`relative w-full max-w-md max-h-[92dvh] overflow-y-auto steel-scrollbar steel-plate rounded-[6px] p-6 landscape-sm:p-4 flex flex-col items-center text-center ${
           isDraw
             ? 'border-[#8a6d3b]'
             : toneIsBlue
@@ -161,7 +170,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
 
         {/* Forged Emblem Crest */}
         <div
-          className={`relative z-10 w-16 h-16 btn-chamfer steel-recessed flex items-center justify-center mb-4 shadow-xl ${
+          className={`relative z-10 w-16 h-16 landscape-sm:w-11 landscape-sm:h-11 shrink-0 btn-chamfer steel-recessed flex items-center justify-center mb-4 landscape-sm:mb-2 shadow-xl ${
             isDraw
               ? 'border-[#d49a4c] text-[#f0ba73]'
               : toneIsBlue
