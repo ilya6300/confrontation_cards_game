@@ -3,8 +3,6 @@ import { AudioSettings, sound } from '../utils/sound';
 import { GameButton } from './GameButton';
 import { CornerRivets } from './TacticalChrome';
 import {
-  Mic,
-  MicOff,
   Music,
   Swords,
   Volume2,
@@ -57,7 +55,7 @@ export const AudioControlsButton: React.FC<AudioControlsButtonProps> = ({
 
   const allChannelsOff =
     settings.isMuted ||
-    (!settings.musicEnabled && !settings.sfxEnabled && !settings.voiceEnabled);
+    (!settings.musicEnabled && !settings.sfxEnabled);
 
   const handleToggleButton = (e: React.MouseEvent) => {
     if (e.shiftKey) {
@@ -80,7 +78,7 @@ export const AudioControlsButton: React.FC<AudioControlsButtonProps> = ({
         size="xs"
         onClick={handleToggleButton}
         onContextMenu={handleContextQuickMute}
-        title="Настройки звука, атмосферы и озвучки (ПКМ — быстрый mute)"
+        title="Настройки звука и атмосферы (ПКМ — быстрый mute)"
         aria-expanded={isOpen}
         aria-haspopup="dialog"
       >
@@ -106,8 +104,8 @@ export const AudioControlsButton: React.FC<AudioControlsButtonProps> = ({
         >
           <CornerRivets inset="sm" tone="rift" />
 
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#2f3843]">
-            <span className="font-display text-xs font-semibold uppercase tracking-[0.1em] text-[#f2e8da]">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#2d4052]">
+            <span className="font-display text-xs font-semibold uppercase tracking-[0.1em] text-[#eef5fb]">
               Аудио-пульт
             </span>
             <button
@@ -144,20 +142,20 @@ export const AudioControlsButton: React.FC<AudioControlsButtonProps> = ({
                 >
                   <Music
                     className={`w-3.5 h-3.5 ${
-                      settings.musicEnabled ? 'text-[#84d2ea]' : 'text-[#6c7682]'
+                      settings.musicEnabled ? 'text-[#84d2ea]' : 'text-[#6c7f92]'
                     }`}
                   />
                   <span
                     className={
                       settings.musicEnabled
-                        ? 'text-[#ebe3d6] group-hover:text-white'
-                        : 'text-[#828d99] line-through'
+                        ? 'text-[#e3edf7] group-hover:text-white'
+                        : 'text-[#8295a8] line-through'
                     }
                   >
                     Атмосфера и музыка
                   </span>
                 </button>
-                <span className="font-led text-[10px] text-[#98a6b5] tabular-nums">
+                <span className="font-led text-[10px] text-[#9cb2c7] tabular-nums">
                   {settings.musicEnabled
                     ? `${Math.round(settings.musicVolume * 100)}%`
                     : 'ВЫКЛ'}
@@ -176,7 +174,7 @@ export const AudioControlsButton: React.FC<AudioControlsButtonProps> = ({
                   })
                 }
                 aria-label="Громкость музыки и атмосферы"
-                className="w-full h-1.5 rounded-[2px] appearance-none bg-[#10151b] border border-[#2b3440] accent-[#63bcd8] cursor-pointer"
+                className="w-full h-1.5 rounded-[2px] appearance-none bg-[#0b1118] border border-[#2a3a4a] accent-[#63bcd8] cursor-pointer"
               />
             </div>
 
@@ -197,20 +195,20 @@ export const AudioControlsButton: React.FC<AudioControlsButtonProps> = ({
                 >
                   <Swords
                     className={`w-3.5 h-3.5 ${
-                      settings.sfxEnabled ? 'text-[#f09e6c]' : 'text-[#6c7682]'
+                      settings.sfxEnabled ? 'text-[#f0ba73]' : 'text-[#6c7f92]'
                     }`}
                   />
                   <span
                     className={
                       settings.sfxEnabled
-                        ? 'text-[#ebe3d6] group-hover:text-white'
-                        : 'text-[#828d99] line-through'
+                        ? 'text-[#e3edf7] group-hover:text-white'
+                        : 'text-[#8295a8] line-through'
                     }
                   >
                     Эффекты боя
                   </span>
                 </button>
-                <span className="font-led text-[10px] text-[#98a6b5] tabular-nums">
+                <span className="font-led text-[10px] text-[#9cb2c7] tabular-nums">
                   {settings.sfxEnabled
                     ? `${Math.round(settings.sfxVolume * 100)}%`
                     : 'ВЫКЛ'}
@@ -229,59 +227,7 @@ export const AudioControlsButton: React.FC<AudioControlsButtonProps> = ({
                   })
                 }
                 aria-label="Громкость эффектов боя"
-                className="w-full h-1.5 rounded-[2px] appearance-none bg-[#10151b] border border-[#2b3440] accent-[#e38a54] cursor-pointer"
-              />
-            </div>
-
-            {/* Channel 3: Campaign Voice Acting */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.updateSettings({
-                      voiceEnabled: !settings.voiceEnabled,
-                      isMuted: false,
-                    });
-                    sound.playUiClick();
-                  }}
-                  className="flex items-center gap-1.5 text-left cursor-pointer group"
-                >
-                  {settings.voiceEnabled ? (
-                    <Mic className="w-3.5 h-3.5 text-[#4ade80]" />
-                  ) : (
-                    <MicOff className="w-3.5 h-3.5 text-[#6c7682]" />
-                  )}
-                  <span
-                    className={
-                      settings.voiceEnabled
-                        ? 'text-[#ebe3d6] group-hover:text-white'
-                        : 'text-[#828d99] line-through'
-                    }
-                  >
-                    Озвучка кампании
-                  </span>
-                </button>
-                <span className="font-led text-[10px] text-[#98a6b5] tabular-nums">
-                  {settings.voiceEnabled
-                    ? `${Math.round(settings.voiceVolume * 100)}%`
-                    : 'ВЫКЛ'}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={Math.round(settings.voiceVolume * 100)}
-                onChange={(e) =>
-                  sound.updateSettings({
-                    voiceVolume: Number(e.target.value) / 100,
-                    voiceEnabled: Number(e.target.value) > 0,
-                    isMuted: false,
-                  })
-                }
-                aria-label="Громкость озвучки диалогов"
-                className="w-full h-1.5 rounded-[2px] appearance-none bg-[#10151b] border border-[#2b3440] accent-[#4ade80] cursor-pointer"
+                className="w-full h-1.5 rounded-[2px] appearance-none bg-[#0b1118] border border-[#2a3a4a] accent-[#e38a54] cursor-pointer"
               />
             </div>
           </div>

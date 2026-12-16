@@ -12,40 +12,40 @@ interface GameButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> 
 }
 
 const FRAME_GRADIENTS: Record<GameButtonVariant, string> = {
-  // Oxidized ember-iron plate harmonizing with volcanic rift & card rust weathering
+  // Forged bronze-amber plate matching the primary "В БОЙ" CTA in the menu
   primary:
-    'from-[#e4a67d] via-[#9e4724] to-[#3b190d] group-hover:from-[#f0ba94] group-hover:via-[#b8552d] group-hover:to-[#4a2011]',
+    'from-[#f0be82] via-[#b86d35] to-[#4a260f] group-hover:from-[#f8cfa0] group-hover:via-[#ce7e41] group-hover:to-[#5a2f12]',
   // Charred crimson forged steel for Dark Side / cancel / destructive actions
   crimson:
     'from-[#df8888] via-[#8f242b] to-[#320b0e] group-hover:from-[#eca1a1] group-hover:via-[#ab2d35] group-hover:to-[#421014]',
-  // Tactical bunker-cyan / rift-teal armored steel for Confirm / Continue / Active Auto
+  // Tactical ice-cyan armored steel for Confirm / Continue / Active
   emerald:
-    'from-[#8bd2de] via-[#347c87] to-[#122e33] group-hover:from-[#a8e2ec] group-hover:via-[#4295a1] group-hover:to-[#183d44]',
-  // Weathered brushed gunmetal plate matching card outer frames
+    'from-[#9ce0f5] via-[#3c8ea8] to-[#133340] group-hover:from-[#b8ecfc] group-hover:via-[#4ca6c2] group-hover:to-[#184354]',
+  // Cool brushed gunmetal plate matching header & secondary controls
   secondary:
-    'from-[#737e8a] via-[#404852] to-[#171b20] group-hover:from-[#9aa6b3] group-hover:via-[#56606c] group-hover:to-[#21262d]',
+    'from-[#7891a8] via-[#3d4d5e] to-[#141c24] group-hover:from-[#9eb8d0] group-hover:via-[#51667c] group-hover:to-[#1c2733]',
 };
 
 const FACE_STYLES: Record<GameButtonVariant, string> = {
   primary:
-    'bg-gradient-to-b from-[#a84925] via-[#7f3016] to-[#4e1b0c] text-[#f6ece0] group-hover:from-[#bc552d] group-hover:via-[#92391b] group-hover:to-[#5e210f]',
+    'bg-gradient-to-b from-[#b4652f] via-[#87441c] to-[#52240c] text-[#fbf1e4] group-hover:from-[#c7743a] group-hover:via-[#995022] group-hover:to-[#632c10]',
   crimson:
     'bg-gradient-to-b from-[#96232a] via-[#6e161d] to-[#410b10] text-[#f7e9e7] group-hover:from-[#ad2b33] group-hover:via-[#821c24] group-hover:to-[#520f15]',
   emerald:
-    'bg-gradient-to-b from-[#286c75] via-[#1c4f57] to-[#103036] text-[#e7f5f7] group-hover:from-[#317e88] group-hover:via-[#225f69] group-hover:to-[#143c43]',
+    'bg-gradient-to-b from-[#256a82] via-[#194c5e] to-[#0f2f3b] text-[#eaf7fc] group-hover:from-[#2f7f9b] group-hover:via-[#205d73] group-hover:to-[#133b4a]',
   secondary:
-    'bg-gradient-to-b from-[#2c323a] via-[#1d2127] to-[#121519] text-[#ddd1c0] group-hover:from-[#373f48] group-hover:via-[#252b32] group-hover:to-[#171b20] group-hover:text-[#f2e8da]',
+    'bg-gradient-to-b from-[#263240] via-[#19222c] to-[#10161d] text-[#d5e1ec] group-hover:from-[#304052] group-hover:via-[#212d3a] group-hover:to-[#151d26] group-hover:text-[#f2f7fc]',
 };
 
 const WRAPPER_GLOW: Record<GameButtonVariant, string> = {
   primary:
-    'drop-shadow-[0_4px_12px_rgba(0,0,0,0.75)] hover:drop-shadow-[0_5px_16px_rgba(217,96,45,0.38)]',
+    'drop-shadow-[0_4px_12px_rgba(0,0,0,0.75)] hover:drop-shadow-[0_5px_16px_rgba(224,132,64,0.42)]',
   crimson:
     'drop-shadow-[0_4px_12px_rgba(0,0,0,0.75)] hover:drop-shadow-[0_5px_16px_rgba(194,45,54,0.4)]',
   emerald:
-    'drop-shadow-[0_4px_12px_rgba(0,0,0,0.75)] hover:drop-shadow-[0_5px_16px_rgba(88,187,207,0.36)]',
+    'drop-shadow-[0_4px_12px_rgba(0,0,0,0.75)] hover:drop-shadow-[0_5px_16px_rgba(92,198,232,0.38)]',
   secondary:
-    'drop-shadow-[0_3px_8px_rgba(0,0,0,0.7)] hover:drop-shadow-[0_4px_12px_rgba(120,145,165,0.2)]',
+    'drop-shadow-[0_3px_8px_rgba(0,0,0,0.7)] hover:drop-shadow-[0_4px_12px_rgba(120,165,205,0.22)]',
 };
 
 const SIZE_CLASSES: Record<GameButtonSize, string> = {
@@ -117,11 +117,11 @@ export const GameButton: React.FC<GameButtonProps> = ({
             />
           )}
 
-          {/* Flanking Recessed Metallic Rivets */}
+          {/* Flanking Machined Metallic Rivets */}
           {withOrnaments && (
             <span
               aria-hidden="true"
-              className="relative z-10 w-1.5 h-1.5 rounded-full bg-current opacity-55 shadow-[inset_0_1px_1px_rgba(0,0,0,0.8)] mr-2.5 shrink-0"
+              className="relative z-10 w-1.5 h-1.5 rotate-45 rounded-[1px] bg-current opacity-65 shadow-[inset_0_1px_1px_rgba(0,0,0,0.8)] mr-2.5 shrink-0"
             />
           )}
 
@@ -132,7 +132,7 @@ export const GameButton: React.FC<GameButtonProps> = ({
           {withOrnaments && (
             <span
               aria-hidden="true"
-              className="relative z-10 w-1.5 h-1.5 rounded-full bg-current opacity-55 shadow-[inset_0_1px_1px_rgba(0,0,0,0.8)] ml-2.5 shrink-0"
+              className="relative z-10 w-1.5 h-1.5 rotate-45 rounded-[1px] bg-current opacity-65 shadow-[inset_0_1px_1px_rgba(0,0,0,0.8)] ml-2.5 shrink-0"
             />
           )}
         </span>

@@ -2,11 +2,11 @@
  * Card Game Core Type Definitions
  */
 
-export type CardSide = 'resistance' | 'dark_side';
+export type CardSide = 'resistance' | 'dark_side' | 'cyber_aliens';
 
 export type CardType =
-  | 'creature'     // Существо (люди, техника, животные, нежить, духи, големы)
-  | 'magic'        // Заклинание (магия, наука, болезни, явления)
+  | 'creature'     // Существо (люди, техника, животные, нежить, духи, големы, киберпришельцы)
+  | 'magic'        // Заклинание (магия, наука, болезни, явления, протоколы)
   | 'virus';       // Вирус (не блокируется защитой от заклинаний)
 
 export type EffectAction =
@@ -25,7 +25,9 @@ export type EffectAction =
   | 'remove_protection'
   | 'strip_armor'
   | 'hypnotize'
-  | 'reduce_initiative';
+  | 'reduce_initiative'
+  | 'restore_stats'
+  | 'grant_dodge';
 
 export interface TargetFilter {
   side?: 'ally' | 'enemy' | 'all' | 'self';
@@ -35,13 +37,14 @@ export interface TargetFilter {
   minRank?: number;
   exactRank?: number;
   hasArmor?: boolean;
+  hasCurrentArmor?: boolean;
   maxArmor?: number;
   hasDodge?: boolean;
   cardIds?: string[];
   excludeCardIds?: string[];
   onlyUnacted?: boolean; // e.g. Электро-ловушка disables cards that haven't acted yet
   limit?: number; // e.g. 1 or 2
-  priority?: 'highest_rank' | 'lowest_rank' | 'highest_initiative' | 'lowest_initiative' | 'first';
+  priority?: 'highest_rank' | 'lowest_rank' | 'highest_initiative' | 'lowest_initiative' | 'first' | 'armor_first';
 }
 
 export interface CardEffect {
@@ -64,6 +67,7 @@ export interface CardEffect {
   summonCardIds?: string[];
   returnSelfToHand?: boolean;
   removeProtectionFromCardIds?: string[];
+  removeProtectionTypes?: CardType[];
   description: string;
 }
 
@@ -74,6 +78,7 @@ export interface CardDefinition {
   type: CardType;
   rank: number;
   initiative: number;
+  upgradeInitiatives?: [number, number, number, number];
   armor?: number;
   dodge?: number;
   description: string;
@@ -118,6 +123,10 @@ export interface BattleCard {
   cancelSources?: AppliedBlock[];
   hasActed: boolean;
   revealed: boolean;
+  isPredeployedAlly?: boolean;
+  fatigueLevel?: number;
+  restoredStatsThisBattle?: boolean;
+  originCardIds?: string[];
 }
 
 export interface LogEntry {
@@ -139,6 +148,8 @@ export interface LogEntry {
     | 'strip_armor'
     | 'hypnotize'
     | 'reduce_initiative'
+    | 'restore_stats'
+    | 'grant_dodge'
     | 'fail';
   sourceCard?: {
     name: string;
@@ -154,16 +165,18 @@ export interface LogEntry {
   timestamp: number;
 }
 
-export type GameMode = 'bot' | 'pvp_local';
+export type GameMode = 'bot' | 'pvp_local' | 'pvp_online';
 
 export type BattleFormat = 'custom_15' | 'all_cards';
 
 export type GamePhase =
   | 'menu'
   | 'deck_builder'
-  | 'cards_catalog'
+  | 'encyclopedia'
+  | 'emulator'
   | 'campaign_select'
   | 'campaign_map'
+  | 'training_select'
   | 'p1_select'
   | 'pass_device'
   | 'p2_select'
@@ -172,9 +185,18 @@ export type GamePhase =
   | 'battle_ended'
   | 'game_over';
 
+export type CampaignChapterId = 'citadel' | 'world';
+
 export interface CampaignContext {
   side: CardSide;
+  chapterId?: CampaignChapterId;
   stageId: number;
+}
+
+export interface TrainingContext {
+  side: CardSide;
+  introCompleted: boolean;
+  introStep: number;
 }
 
 export interface PlayerState {
@@ -185,9 +207,10 @@ export interface PlayerState {
   hand: CardDefinition[];
   discard: CardDefinition[];
   selectedCardIds: string[];
+  fatigueByCardId?: Record<string, number>;
 }
 
-export type DefeatReason = 'empty_hand' | 'turn_limit' | 'surrender';
+export type DefeatReason = 'empty_hand' | 'turn_limit' | 'surrender' | 'vip_lost';
 
 export interface BotMemory {
   lastSchemeId?: string;
@@ -204,16 +227,21 @@ export interface GameState {
   roundNumber: number;
   player1: PlayerState;
   player2: PlayerState;
+  isEnemySideHidden?: boolean;
+  wasRandomEnemy?: boolean;
   activeBattleQueue: BattleCard[];
   currentTurnIndex: number;
   battleLog: LogEntry[];
   winner: 'player1' | 'player2' | null;
   defeatReason?: DefeatReason;
+  vipLostCardName?: string;
   finalCardCounts?: {
     player1: number;
     player2: number;
   };
   historyRoundsCount: number;
   campaign?: CampaignContext;
+  training?: TrainingContext;
+  predeployedAllies?: CardDefinition[];
   botMemory?: BotMemory;
 }

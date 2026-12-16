@@ -29,14 +29,17 @@ export type CombatStatusSoundKind =
   | 'revive'
   | 'evacuate';
 
+export interface CardCombatSfxOptions {
+  targetCount?: number;
+  speedFactor?: number;
+}
+
 export interface AudioSettings {
   isMuted: boolean;
   musicEnabled: boolean;
   sfxEnabled: boolean;
-  voiceEnabled: boolean;
   musicVolume: number;
   sfxVolume: number;
-  voiceVolume: number;
 }
 
 const AUDIO_STORAGE_KEY = 'card_game_audio_settings_v1';
@@ -45,10 +48,8 @@ const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   isMuted: false,
   musicEnabled: true,
   sfxEnabled: true,
-  voiceEnabled: true,
   musicVolume: 0.62,
   sfxVolume: 0.85,
-  voiceVolume: 0.95,
 };
 
 function clamp01(val: number): number {
@@ -71,10 +72,6 @@ function loadAudioSettings(): AudioSettings {
         typeof parsed.sfxEnabled === 'boolean'
           ? parsed.sfxEnabled
           : DEFAULT_AUDIO_SETTINGS.sfxEnabled,
-      voiceEnabled:
-        typeof parsed.voiceEnabled === 'boolean'
-          ? parsed.voiceEnabled
-          : DEFAULT_AUDIO_SETTINGS.voiceEnabled,
       musicVolume:
         typeof parsed.musicVolume === 'number'
           ? clamp01(parsed.musicVolume)
@@ -83,10 +80,6 @@ function loadAudioSettings(): AudioSettings {
         typeof parsed.sfxVolume === 'number'
           ? clamp01(parsed.sfxVolume)
           : DEFAULT_AUDIO_SETTINGS.sfxVolume,
-      voiceVolume:
-        typeof parsed.voiceVolume === 'number'
-          ? clamp01(parsed.voiceVolume)
-          : DEFAULT_AUDIO_SETTINGS.voiceVolume,
     };
   } catch {
     return { ...DEFAULT_AUDIO_SETTINGS };
@@ -127,9 +120,7 @@ class AtmosphericSoundEngine {
   private masterGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private musicBus: GainNode | null = null;
-  private musicDuckGain: GainNode | null = null;
   private sfxBus: GainNode | null = null;
-  private voiceBus: GainNode | null = null;
   private reverbNode: ConvolverNode | null = null;
   private reverbReturnGain: GainNode | null = null;
 
@@ -155,7 +146,6 @@ class AtmosphericSoundEngine {
   private lastHoverTime = 0;
 
   private currentScene: AmbientScene = 'menu';
-  private isVoiceDucked = false;
   private settings: AudioSettings = loadAudioSettings();
   private listeners = new Set<SettingsListener>();
   private unlockBound = false;
@@ -227,7 +217,7 @@ class AtmosphericSoundEngine {
 
   private createReverbImpulse(ctx: AudioContext): AudioBuffer {
     const sampleRate = ctx.sampleRate;
-    const duration = 2.05;
+    const duration = 1.15;
     const length = Math.floor(sampleRate * duration);
     const impulse = ctx.createBuffer(2, length, sampleRate);
 
@@ -236,10 +226,10 @@ class AtmosphericSoundEngine {
       let prev = 0;
       for (let i = 0; i < length; i++) {
         const t = i / length;
-        // Dark industrial cavern decay curve (steeper high-frequency rolloff)
-        const env = Math.pow(1 - t, 2.75);
+        // Tight tactical hall decay (avoids muddy low-mid resonance build-up)
+        const env = Math.pow(1 - t, 3.1);
         const raw = (Math.random() * 2 - 1) * env;
-        prev = prev * 0.62 + raw * 0.38;
+        prev = prev * 0.45 + raw * 0.55;
         channelData[i] = prev * 0.85;
       }
     }
@@ -259,11 +249,11 @@ class AtmosphericSoundEngine {
         const ctx = new AudioCtx();
         this.ctx = ctx;
 
-        // Master output limiter/compressor so stacked explosions & chords stay clean
+        // Master output limiter/compressor so stacked explosions & chords stay clean without pumping
         const compressor = ctx.createDynamicsCompressor();
-        compressor.threshold.setValueAtTime(-14, ctx.currentTime);
+        compressor.threshold.setValueAtTime(-11, ctx.currentTime);
         compressor.knee.setValueAtTime(18, ctx.currentTime);
-        compressor.ratio.setValueAtTime(6, ctx.currentTime);
+        compressor.ratio.setValueAtTime(3.2, ctx.currentTime);
         compressor.attack.setValueAtTime(0.004, ctx.currentTime);
         compressor.release.setValueAtTime(0.22, ctx.currentTime);
 
@@ -276,31 +266,24 @@ class AtmosphericSoundEngine {
           ctx.currentTime
         );
 
-        const musicDuck = ctx.createGain();
-        musicDuck.gain.setValueAtTime(this.isVoiceDucked ? 0.24 : 1, ctx.currentTime);
-
         const sfxBus = ctx.createGain();
         sfxBus.gain.setValueAtTime(
           this.settings.sfxEnabled ? this.settings.sfxVolume * 0.88 : 0,
           ctx.currentTime
         );
 
-        const voiceBus = ctx.createGain();
-        voiceBus.gain.setValueAtTime(
-          this.settings.voiceEnabled ? this.settings.voiceVolume : 0,
-          ctx.currentTime
-        );
-
         const reverb = ctx.createConvolver();
         reverb.buffer = this.createReverbImpulse(ctx);
+        const reverbHighpass = ctx.createBiquadFilter();
+        reverbHighpass.type = 'highpass';
+        reverbHighpass.frequency.setValueAtTime(280, ctx.currentTime);
         const reverbReturn = ctx.createGain();
-        reverbReturn.gain.setValueAtTime(0.42, ctx.currentTime);
+        reverbReturn.gain.setValueAtTime(0.3, ctx.currentTime);
 
-        musicBus.connect(musicDuck);
-        musicDuck.connect(master);
+        musicBus.connect(master);
         sfxBus.connect(master);
-        voiceBus.connect(master);
-        reverb.connect(reverbReturn);
+        reverb.connect(reverbHighpass);
+        reverbHighpass.connect(reverbReturn);
         reverbReturn.connect(master);
 
         master.connect(compressor);
@@ -309,9 +292,7 @@ class AtmosphericSoundEngine {
         this.compressor = compressor;
         this.masterGain = master;
         this.musicBus = musicBus;
-        this.musicDuckGain = musicDuck;
         this.sfxBus = sfxBus;
-        this.voiceBus = voiceBus;
         this.reverbNode = reverb;
         this.reverbReturnGain = reverbReturn;
 
@@ -326,20 +307,6 @@ class AtmosphericSoundEngine {
     }
 
     return this.ctx;
-  }
-
-  public getAudioContext(): AudioContext | null {
-    return this.ensureContext();
-  }
-
-  public getVoiceOutputNode(): GainNode | null {
-    this.ensureContext();
-    return this.voiceBus;
-  }
-
-  public getReverbNode(): ConvolverNode | null {
-    this.ensureContext();
-    return this.reverbNode;
   }
 
   public getSettings(): AudioSettings {
@@ -376,10 +343,6 @@ class AtmosphericSoundEngine {
       const targetSfx = this.settings.sfxEnabled ? this.settings.sfxVolume * 0.88 : 0;
       this.sfxBus.gain.setTargetAtTime(targetSfx, now, 0.03);
     }
-    if (this.voiceBus) {
-      const targetVoice = this.settings.voiceEnabled ? this.settings.voiceVolume : 0;
-      this.voiceBus.gain.setTargetAtTime(targetVoice, now, 0.03);
-    }
   }
 
   public updateSettings(patch: Partial<AudioSettings>): AudioSettings {
@@ -391,8 +354,6 @@ class AtmosphericSoundEngine {
         patch.musicVolume !== undefined ? clamp01(patch.musicVolume) : this.settings.musicVolume,
       sfxVolume:
         patch.sfxVolume !== undefined ? clamp01(patch.sfxVolume) : this.settings.sfxVolume,
-      voiceVolume:
-        patch.voiceVolume !== undefined ? clamp01(patch.voiceVolume) : this.settings.voiceVolume,
     };
     this.emitSettings();
     return this.getSettings();
@@ -405,16 +366,6 @@ class AtmosphericSoundEngine {
 
   public getMuted(): boolean {
     return this.settings.isMuted;
-  }
-
-  /**
-   * Smoothly ducks ambient soundtrack while campaign voice acting speaks.
-   */
-  public setVoiceDucking(ducked: boolean): void {
-    this.isVoiceDucked = ducked;
-    if (!this.ctx || !this.musicDuckGain) return;
-    const now = this.ctx.currentTime;
-    this.musicDuckGain.gain.setTargetAtTime(ducked ? 0.24 : 1.0, now, ducked ? 0.16 : 0.48);
   }
 
   /**
@@ -541,13 +492,13 @@ class AtmosphericSoundEngine {
     const windFilter = ctx.createBiquadFilter();
     windFilter.type = 'bandpass';
     windFilter.frequency.setValueAtTime(360, now);
-    windFilter.Q.setValueAtTime(1.15, now);
+    windFilter.Q.setValueAtTime(0.55, now);
 
     const windLfo = ctx.createOscillator();
     windLfo.type = 'sine';
     windLfo.frequency.setValueAtTime(0.09, now);
     const windLfoGain = ctx.createGain();
-    windLfoGain.gain.setValueAtTime(155, now);
+    windLfoGain.gain.setValueAtTime(70, now);
     windLfo.connect(windLfoGain);
     windLfoGain.connect(windFilter.frequency);
 
@@ -559,7 +510,7 @@ class AtmosphericSoundEngine {
     windGain.connect(this.musicBus);
     if (this.reverbNode) {
       const windRevSend = ctx.createGain();
-      windRevSend.gain.setValueAtTime(0.25, now);
+      windRevSend.gain.setValueAtTime(0.1, now);
       windGain.connect(windRevSend);
       windRevSend.connect(this.reverbNode);
     }
@@ -904,8 +855,8 @@ class AtmosphericSoundEngine {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(340, now);
-    filter.frequency.exponentialRampToValueAtTime(115, now + dur);
+    filter.frequency.setValueAtTime(260, now);
+    filter.frequency.exponentialRampToValueAtTime(135, now + dur);
 
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, now);
@@ -1045,83 +996,49 @@ class AtmosphericSoundEngine {
   // UI & CARD FOLEY
   // =========================================================================
 
-  /** Tactile gunmetal button click (replaces thin sine blip) */
+  /** UI clicks intentionally silent so only card placement & combat SFX play */
   public playSelect(): void {
-    if (!this.canPlaySfx()) return;
-    this.triggerNoiseBurst({
-      duration: 0.032,
-      gain: 0.14,
-      filterType: 'bandpass',
-      freqStart: 2400,
-      freqEnd: 1100,
-      q: 2.2,
-    });
-    this.triggerTone({
-      type: 'triangle',
-      freqStart: 520,
-      freqEnd: 290,
-      duration: 0.055,
-      gain: 0.12,
-      attack: 0.003,
-    });
+    // intentionally silent
   }
 
   public playUiClick(): void {
-    this.playSelect();
+    // intentionally silent
   }
 
-  /** Weighted steel-slot card staging lock-in */
+  /** Dry tactile cardboard placement slap when staging a card */
   public playCardStage(): void {
     if (!this.canPlaySfx()) return;
     this.triggerNoiseBurst({
-      duration: 0.06,
-      gain: 0.22,
+      duration: 0.024,
+      gain: 0.14,
       filterType: 'bandpass',
-      freqStart: 1200,
-      freqEnd: 650,
-      q: 1.4,
+      freqStart: 1650,
+      q: 0.8,
     });
     this.triggerTone({
       type: 'triangle',
-      freqStart: 190,
-      freqEnd: 95,
-      duration: 0.09,
-      gain: 0.22,
-      attack: 0.004,
-    });
-    this.triggerTone({
-      type: 'sine',
-      freqStart: 587.33,
-      freqEnd: 783.99,
-      duration: 0.11,
-      delay: 0.025,
-      gain: 0.11,
-      reverbSend: 0.25,
+      freqStart: 125,
+      freqEnd: 78,
+      duration: 0.028,
+      gain: 0.2,
+      attack: 0.002,
     });
   }
 
-  /** Soft unlatch when returning a staged card to hand */
+  /** Soft dry card lift when returning a staged card to hand */
   public playCardUnstage(): void {
     if (!this.canPlaySfx()) return;
     this.triggerNoiseBurst({
-      duration: 0.055,
-      gain: 0.15,
+      duration: 0.028,
+      gain: 0.1,
       filterType: 'bandpass',
-      freqStart: 1600,
-      freqEnd: 700,
-      q: 1.5,
-    });
-    this.triggerTone({
-      type: 'triangle',
-      freqStart: 420,
-      freqEnd: 230,
-      duration: 0.085,
-      gain: 0.13,
-      attack: 0.004,
+      freqStart: 1400,
+      freqEnd: 850,
+      q: 0.7,
     });
   }
 
-  /** Ultra-subtle throttled card hover rustle */
+  /** Ultra-subtle dry paper rustle on card hover */
   public playCardHover(): void {
     if (!this.canPlaySfx()) return;
     const now = performance.now();
@@ -1129,79 +1046,37 @@ class AtmosphericSoundEngine {
     this.lastHoverTime = now;
 
     this.triggerNoiseBurst({
-      duration: 0.038,
-      gain: 0.048,
-      filterType: 'bandpass',
-      freqStart: 2800 + Math.random() * 500,
-      freqEnd: 1500,
-      q: 2.0,
+      duration: 0.018,
+      gain: 0.038,
+      filterType: 'highpass',
+      freqStart: 2800 + Math.random() * 350,
     });
   }
 
-  /** Crisp 3D armored card flip whoosh & snap */
+  /** Crisp dry card flip & table snap (throttled across staggered reveals) */
   public playCardFlip(staggerIndex = 0): void {
     if (!this.canPlaySfx()) return;
+    if (staggerIndex >= 3) return;
     const delay = staggerIndex * 0.068;
-    const pitchShift = 1 + staggerIndex * 0.04;
+    const gainScale = 1 - staggerIndex * 0.22;
 
     this.triggerNoiseBurst({
-      duration: 0.14,
+      duration: 0.055,
       delay,
-      gain: 0.2,
+      gain: 0.14 * gainScale,
       filterType: 'bandpass',
-      freqStart: 520 * pitchShift,
-      freqEnd: 2400 * pitchShift,
-      q: 1.3,
-      reverbSend: 0.2,
+      freqStart: 1350,
+      q: 0.65,
     });
     this.triggerTone({
       type: 'triangle',
-      freqStart: 220 * pitchShift,
-      freqEnd: 120,
-      duration: 0.075,
-      delay: delay + 0.08,
-      gain: 0.18,
-      attack: 0.003,
+      freqStart: 135,
+      freqEnd: 85,
+      duration: 0.026,
+      delay: delay + 0.03,
+      gain: 0.14 * gainScale,
+      attack: 0.002,
     });
-  }
-
-  /** Authentic tactical comms squelch beep for Intelligence Officer transmissions */
-  public playCommsBeep(type: 'open' | 'close'): void {
-    if (!this.canPlaySfx()) return;
-    if (type === 'open') {
-      this.triggerNoiseBurst({
-        duration: 0.045,
-        gain: 0.075,
-        filterType: 'bandpass',
-        freqStart: 2300,
-        q: 3.0,
-      });
-      this.triggerTone({
-        type: 'sine',
-        freqStart: 1320,
-        freqEnd: 1760,
-        duration: 0.065,
-        gain: 0.07,
-        attack: 0.004,
-      });
-    } else {
-      this.triggerTone({
-        type: 'sine',
-        freqStart: 1480,
-        freqEnd: 980,
-        duration: 0.06,
-        gain: 0.055,
-        attack: 0.004,
-      });
-      this.triggerNoiseBurst({
-        duration: 0.04,
-        delay: 0.02,
-        gain: 0.06,
-        filterType: 'bandpass',
-        freqStart: 1900,
-        q: 2.8,
-      });
-    }
   }
 
   /** Dramatic war-horn & heavy lock impact when battle begins */
@@ -1264,24 +1139,26 @@ class AtmosphericSoundEngine {
     switch (archetype) {
       case 'sniper_tracer':
         if (phase === 'cast') {
-          // Precision laser target-lock chirp + metallic bolt slide
-          this.triggerTone({
-            type: 'sine',
-            freqStart: 1560,
-            freqEnd: 1980,
-            duration: 0.06,
-            gain: 0.09,
-            attack: 0.003,
-          });
+          // Metallic rifle bolt slide & chamber click (no pew beep)
           this.triggerNoiseBurst({
-            duration: 0.045,
-            delay: 0.05,
+            duration: 0.04,
+            gain: 0.14,
+            filterType: 'bandpass',
+            freqStart: 2200,
+            freqEnd: 1100,
+            q: 0.9,
+          });
+          this.triggerTone({
+            type: 'triangle',
+            freqStart: 170,
+            freqEnd: 85,
+            duration: 0.025,
+            delay: 0.03,
             gain: 0.12,
-            filterType: 'highpass',
-            freqStart: 2600,
+            attack: 0.002,
           });
         } else {
-          // Supersonic rifle crack + kinetic punch + metallic ricochet
+          // Supersonic rifle crack + kinetic punch
           this.triggerNoiseBurst({
             duration: 0.11,
             gain: 0.42,
@@ -1293,42 +1170,32 @@ class AtmosphericSoundEngine {
           });
           this.triggerTone({
             type: 'sawtooth',
-            freqStart: 880,
-            freqEnd: 95,
-            duration: 0.14,
+            freqStart: 240,
+            freqEnd: 52,
+            duration: 0.1,
             gain: 0.28,
             attack: 0.002,
-            filterCutoff: 1400,
-          });
-          this.triggerTone({
-            type: 'sine',
-            freqStart: 2750,
-            freqEnd: 1620,
-            duration: 0.18,
-            delay: 0.04,
-            gain: 0.08,
-            reverbSend: 0.5,
+            filterCutoff: 750,
           });
         }
         break;
 
       case 'lightning':
         if (phase === 'cast') {
-          // High-voltage charge crackle
+          // High-voltage arc crackle & low transformer hum (no upward pew)
           this.triggerTone({
             type: 'sawtooth',
-            freqStart: 240,
-            freqEnd: 1420,
-            duration: 0.2,
-            gain: 0.13,
-            filterCutoff: 2400,
+            freqStart: 110,
+            duration: 0.16,
+            gain: 0.14,
+            filterCutoff: 360,
           });
           this.triggerNoiseBurst({
             duration: 0.14,
-            delay: 0.04,
-            gain: 0.14,
+            delay: 0.02,
+            gain: 0.18,
             filterType: 'highpass',
-            freqStart: 3600,
+            freqStart: 3400,
           });
         } else {
           // Jagged electric arc snaps + thunderclap rumble
@@ -1368,69 +1235,48 @@ class AtmosphericSoundEngine {
 
       case 'toxic':
         if (phase === 'cast') {
-          // Pressurized bio-hazard hiss
+          // Dry pressurized bio-hazard hiss
           this.triggerNoiseBurst({
-            duration: 0.22,
+            duration: 0.2,
             gain: 0.18,
-            filterType: 'bandpass',
-            freqStart: 2600,
-            freqEnd: 880,
-            q: 2.2,
-            reverbSend: 0.3,
+            filterType: 'highpass',
+            freqStart: 2400,
+            freqEnd: 1400,
+            reverbSend: 0.18,
           });
         } else {
-          // Corrosive acid sizzle + bubbling resonant sweeps + ominous bio-drone
+          // Corrosive acid hiss + crackling bio-noise + ominous dark drone (no bubbly sweeps)
           this.triggerNoiseBurst({
-            duration: 0.48,
-            gain: 0.28,
+            duration: 0.42,
+            gain: 0.26,
             filterType: 'highpass',
-            freqStart: 2900,
-            freqEnd: 1600,
-            reverbSend: 0.35,
+            freqStart: 3100,
+            freqEnd: 2200,
+            reverbSend: 0.22,
           });
-          [0, 0.08, 0.17, 0.26].forEach((d, idx) => {
-            this.triggerTone({
-              type: 'sine',
-              freqStart: 340 + idx * 120,
-              freqEnd: 780 + (idx % 2) * 320,
-              duration: 0.085,
-              delay: d,
-              gain: 0.11,
-              attack: 0.01,
-              reverbSend: 0.25,
-            });
+          this.triggerNoiseBurst({
+            duration: 0.28,
+            delay: 0.04,
+            gain: 0.18,
+            filterType: 'bandpass',
+            freqStart: 1600,
+            q: 0.9,
           });
           this.triggerTone({
             type: 'sawtooth',
-            freqStart: 92,
-            freqEnd: 68,
-            duration: 0.45,
+            freqStart: 86,
+            freqEnd: 74,
+            duration: 0.42,
             gain: 0.16,
-            filterCutoff: 290,
+            filterCutoff: 240,
           });
         }
         break;
 
       case 'artillery':
         if (phase === 'cast') {
-          // Iconic incoming artillery shell whistle
-          this.triggerTone({
-            type: 'sine',
-            freqStart: 1420,
-            freqEnd: 310,
-            duration: 0.23,
-            gain: 0.15,
-            attack: 0.015,
-            reverbSend: 0.35,
-          });
-          this.triggerNoiseBurst({
-            duration: 0.22,
-            gain: 0.12,
-            filterType: 'bandpass',
-            freqStart: 1700,
-            freqEnd: 460,
-            q: 2.6,
-          });
+          // Aerodynamic incoming artillery shell whistle (no bare sine pew)
+          this.triggerMissileWhistle(1480, 310, 0.23, 0, 0.16);
         } else {
           // Massive artillery detonation: transient crack + sub shockwave + debris roar
           this.triggerTone({
@@ -1466,27 +1312,35 @@ class AtmosphericSoundEngine {
 
       case 'shield_dome':
         if (phase === 'cast') {
-          // Tech energy barrier charge
+          // Low energy barrier generator hum & air shimmer (no pew sweep)
           this.triggerTone({
-            type: 'triangle',
-            freqStart: 240,
-            freqEnd: 620,
-            duration: 0.2,
-            gain: 0.15,
-            reverbSend: 0.3,
+            type: 'sawtooth',
+            freqStart: 110,
+            duration: 0.18,
+            gain: 0.14,
+            attack: 0.015,
+            filterCutoff: 340,
+          });
+          this.triggerNoiseBurst({
+            duration: 0.18,
+            gain: 0.12,
+            filterType: 'bandpass',
+            freqStart: 1100,
+            freqEnd: 1600,
+            q: 0.9,
           });
         } else {
-          // Crystalline harmonic hex-shield activation
-          [587.33, 880.0, 1174.66].forEach((freq, idx) => {
+          // Warm low-mid resonant hex-shield lock
+          [220.0, 293.66, 329.63].forEach((freq, idx) => {
             this.triggerTone({
-              type: idx === 0 ? 'triangle' : 'sine',
+              type: 'triangle',
               freqStart: freq,
-              freqEnd: freq * 1.015,
-              duration: 0.38 - idx * 0.05,
-              delay: idx * 0.032,
-              gain: 0.16 - idx * 0.03,
-              attack: 0.012,
-              reverbSend: 0.52,
+              duration: 0.34 - idx * 0.04,
+              delay: idx * 0.028,
+              gain: 0.14 - idx * 0.02,
+              attack: 0.02,
+              filterCutoff: 750,
+              reverbSend: 0.35,
             });
           });
         }
@@ -1494,89 +1348,94 @@ class AtmosphericSoundEngine {
 
       case 'holy_purge':
         if (phase === 'cast') {
-          // Radiant cathedral fifth swell
-          this.triggerTone({
-            type: 'triangle',
-            freqStart: 293.66,
-            freqEnd: 440.0,
-            duration: 0.22,
-            gain: 0.14,
-            reverbSend: 0.5,
+          // Warm cathedral organ swell (no pitch slide)
+          [146.83, 220.0].forEach((f) => {
+            this.triggerTone({
+              type: 'sawtooth',
+              freqStart: f,
+              duration: 0.22,
+              gain: 0.09,
+              attack: 0.02,
+              filterCutoff: 540,
+              reverbSend: 0.4,
+            });
           });
         } else {
-          // Purifying golden bell & shimmering choir chord
-          [587.33, 739.99, 880.0, 1479.98].forEach((freq, idx) => {
+          // Deep purifying cathedral bell & warm chord
+          [293.66, 440.0, 587.33].forEach((freq, idx) => {
             this.triggerTone({
-              type: 'sine',
+              type: 'triangle',
               freqStart: freq,
-              duration: 0.62 - idx * 0.08,
+              duration: 0.58 - idx * 0.08,
               delay: idx * 0.025,
-              gain: idx === 0 ? 0.2 : 0.12,
+              gain: idx === 0 ? 0.18 : 0.11,
               attack: 0.015,
-              reverbSend: 0.68,
+              filterCutoff: 950,
+              reverbSend: 0.5,
             });
           });
           this.triggerNoiseBurst({
-            duration: 0.28,
-            gain: 0.12,
+            duration: 0.24,
+            gain: 0.1,
             filterType: 'highpass',
-            freqStart: 4200,
-            reverbSend: 0.6,
+            freqStart: 3800,
+            reverbSend: 0.4,
           });
         }
         break;
 
       case 'arcane_ritual':
         if (phase === 'cast') {
-          // Eerie occult rising whisper & tritone shimmer
+          // Dark occult wind rush & deep sub-hum (no rising sine beep)
           this.triggerNoiseBurst({
             duration: 0.24,
-            gain: 0.15,
+            gain: 0.16,
             filterType: 'bandpass',
-            freqStart: 450,
-            freqEnd: 2200,
-            q: 3.2,
+            freqStart: 380,
+            freqEnd: 950,
+            q: 1.0,
             pink: true,
-            reverbSend: 0.55,
+            reverbSend: 0.4,
           });
           this.triggerTone({
-            type: 'sine',
-            freqStart: 311.13,
-            freqEnd: 440.0,
+            type: 'sawtooth',
+            freqStart: 73.42,
             duration: 0.22,
-            gain: 0.11,
-            reverbSend: 0.5,
+            gain: 0.14,
+            attack: 0.02,
+            filterCutoff: 260,
+            reverbSend: 0.35,
           });
         } else {
-          // Deep abyssal pulse + dissonant arcane overtone
+          // Deep abyssal pulse + dark resonant overtone
           this.triggerTone({
             type: 'sawtooth',
             freqStart: 104,
             freqEnd: 36,
-            duration: 0.5,
+            duration: 0.46,
             gain: 0.34,
             attack: 0.008,
-            filterCutoff: 360,
-            reverbSend: 0.62,
+            filterCutoff: 340,
+            reverbSend: 0.5,
           });
           this.triggerTone({
             type: 'triangle',
-            freqStart: 311.13, // Eb4 dark tritone
-            freqEnd: 293.66,
-            duration: 0.44,
+            freqStart: 155.56,
+            duration: 0.38,
             delay: 0.03,
             gain: 0.14,
-            reverbSend: 0.65,
+            filterCutoff: 520,
+            reverbSend: 0.45,
           });
           this.triggerNoiseBurst({
-            duration: 0.36,
+            duration: 0.34,
             gain: 0.22,
             filterType: 'bandpass',
-            freqStart: 950,
+            freqStart: 850,
             freqEnd: 220,
-            q: 1.8,
+            q: 1.2,
             pink: true,
-            reverbSend: 0.6,
+            reverbSend: 0.45,
           });
         }
         break;
@@ -1619,156 +1478,1731 @@ class AtmosphericSoundEngine {
   }
 
   /**
-   * Secondary outcome cue layered cleanly for specific game rule effects.
+   * Outcome cues: destruction and generic status blips are intentionally silenced
+   * so only genuine card combat SFX and card placement sounds are heard.
    */
   public playStatusEffect(kind: CombatStatusSoundKind): void {
     if (!this.canPlaySfx()) return;
 
     switch (kind) {
-      case 'destroy':
-        // Heavy armor shatter & lethal drop
-        this.triggerTone({
-          type: 'sine',
-          freqStart: 110,
-          freqEnd: 32,
-          duration: 0.32,
-          delay: 0.04,
-          gain: 0.3,
-          reverbSend: 0.35,
-        });
-        this.triggerNoiseBurst({
-          duration: 0.18,
-          delay: 0.03,
-          gain: 0.22,
-          filterType: 'highpass',
-          freqStart: 1900,
-          reverbSend: 0.4,
-        });
-        break;
-
-      case 'armor_break':
-        // Metallic clang & armor fracture
-        this.triggerTone({
-          type: 'triangle',
-          freqStart: 540,
-          freqEnd: 175,
-          duration: 0.22,
-          gain: 0.28,
-          attack: 0.002,
-          reverbSend: 0.35,
-        });
-        this.triggerNoiseBurst({
-          duration: 0.14,
-          delay: 0.01,
-          gain: 0.24,
-          filterType: 'bandpass',
-          freqStart: 2400,
-          freqEnd: 850,
-          q: 1.8,
-          reverbSend: 0.3,
-        });
-        break;
-
-      case 'dodge':
-        // Ethereal ghost phase-evasion whoosh
-        this.triggerNoiseBurst({
-          duration: 0.2,
-          gain: 0.18,
-          filterType: 'bandpass',
-          freqStart: 620,
-          freqEnd: 2600,
-          q: 2.2,
-          reverbSend: 0.45,
-        });
-        this.triggerTone({
-          type: 'sine',
-          freqStart: 420,
-          freqEnd: 780,
-          duration: 0.16,
-          gain: 0.12,
-          reverbSend: 0.45,
-        });
-        break;
-
-      case 'reduce_rank':
-        this.triggerTone({
-          type: 'sawtooth',
-          freqStart: 480,
-          freqEnd: 160,
-          duration: 0.26,
-          gain: 0.15,
-          filterCutoff: 900,
-          reverbSend: 0.3,
-        });
-        break;
-
-      case 'cancel':
-      case 'disable':
-        // EMP static lock / arcane seal
-        this.triggerNoiseBurst({
-          duration: 0.14,
-          gain: 0.22,
-          filterType: 'bandpass',
-          freqStart: 2800,
-          freqEnd: 620,
-          q: 2.5,
-        });
-        this.triggerTone({
-          type: 'square',
-          freqStart: 620,
-          freqEnd: 195,
-          duration: 0.18,
-          gain: 0.11,
-          filterCutoff: 1100,
-        });
-        break;
-
-      case 'protect':
-        this.triggerTone({
-          type: 'sine',
-          freqStart: 783.99,
-          freqEnd: 1174.66,
-          duration: 0.22,
-          gain: 0.15,
-          reverbSend: 0.45,
-        });
-        break;
-
       case 'revive':
-        // Ethereal ascending revival arpeggio
-        [293.66, 349.23, 440.0, 587.33].forEach((f, idx) => {
+        // Warm low-mid revival chord (combat effect for Medic / Necromancer)
+        [146.83, 220.0, 293.66, 349.23].forEach((f, idx) => {
           this.triggerTone({
             type: 'triangle',
             freqStart: f,
-            duration: 0.35,
+            duration: 0.32,
             delay: idx * 0.055,
-            gain: 0.14,
-            attack: 0.02,
-            reverbSend: 0.62,
+            gain: 0.13,
+            attack: 0.018,
+            filterCutoff: 750,
+            reverbSend: 0.3,
           });
         });
         break;
 
       case 'evacuate':
-        // Jet extraction whoosh upward
+        // Clean air extraction turbine whoosh (no high-pitched beep)
         this.triggerNoiseBurst({
-          duration: 0.36,
-          gain: 0.24,
+          duration: 0.28,
+          gain: 0.22,
           filterType: 'bandpass',
-          freqStart: 260,
-          freqEnd: 2400,
-          q: 1.6,
-          reverbSend: 0.45,
-        });
-        this.triggerTone({
-          type: 'sine',
-          freqStart: 320,
-          freqEnd: 960,
-          duration: 0.3,
-          gain: 0.14,
-          reverbSend: 0.4,
+          freqStart: 460,
+          freqEnd: 1900,
+          q: 0.8,
+          reverbSend: 0.2,
         });
         break;
+
+      case 'destroy':
+      case 'armor_break':
+      case 'dodge':
+      case 'reduce_rank':
+      case 'cancel':
+      case 'disable':
+      case 'protect':
+        // Silenced: card combat effects handle battle impact audio directly
+        break;
+    }
+  }
+
+  // =========================================================================
+  // SPECIALIZED CARD-ACCURATE COMBAT SYNTHESIS PRIMITIVES
+  // =========================================================================
+
+  private triggerGunshot(
+    kind: 'pistol' | 'rifle' | 'mg' | 'sniper',
+    delay = 0
+  ): void {
+    if (!this.ctx || !this.sfxBus) return;
+    const jitter = (Math.random() - 0.5) * 0.08;
+
+    if (kind === 'pistol') {
+      // Sharp 9mm handgun muzzle crack + tight chamber punch (no high sine ping)
+      this.triggerNoiseBurst({
+        duration: 0.078,
+        delay,
+        gain: 0.42,
+        filterType: 'bandpass',
+        freqStart: 2350 * (1 + jitter),
+        freqEnd: 480,
+        q: 0.95,
+        reverbSend: 0.4,
+      });
+      this.triggerTone({
+        type: 'triangle',
+        freqStart: 260 * (1 + jitter),
+        freqEnd: 62,
+        duration: 0.062,
+        delay,
+        gain: 0.34,
+        attack: 0.002,
+      });
+      this.triggerNoiseBurst({
+        duration: 0.032,
+        delay,
+        gain: 0.24,
+        filterType: 'highpass',
+        freqStart: 3600,
+      });
+    } else if (kind === 'rifle') {
+      // Tactical assault rifle burst: crisp supersonic crack + heavy stock thump
+      this.triggerNoiseBurst({
+        duration: 0.088,
+        delay,
+        gain: 0.42,
+        filterType: 'bandpass',
+        freqStart: 2700 * (1 + jitter),
+        freqEnd: 520,
+        q: 0.85,
+        reverbSend: 0.46,
+      });
+      this.triggerTone({
+        type: 'sawtooth',
+        freqStart: 290 * (1 + jitter),
+        freqEnd: 58,
+        duration: 0.075,
+        delay,
+        gain: 0.3,
+        attack: 0.002,
+        filterCutoff: 1100,
+      });
+      this.triggerNoiseBurst({
+        duration: 0.036,
+        delay,
+        gain: 0.26,
+        filterType: 'highpass',
+        freqStart: 4100,
+      });
+    } else if (kind === 'mg') {
+      // Heavy mounted machine gun: deeper percussive bark
+      this.triggerNoiseBurst({
+        duration: 0.072,
+        delay,
+        gain: 0.36,
+        filterType: 'bandpass',
+        freqStart: 1800 * (1 + jitter),
+        freqEnd: 330,
+        q: 0.9,
+        reverbSend: 0.42,
+      });
+      this.triggerTone({
+        type: 'sawtooth',
+        freqStart: 195 * (1 + jitter),
+        freqEnd: 46,
+        duration: 0.072,
+        delay,
+        gain: 0.32,
+        attack: 0.002,
+        filterCutoff: 850,
+      });
+    } else {
+      // High-caliber sniper supersonic crack + heavy kinetic boom (no high sine squeak)
+      this.triggerNoiseBurst({
+        duration: 0.145,
+        delay,
+        gain: 0.48,
+        filterType: 'bandpass',
+        freqStart: 3500,
+        freqEnd: 380,
+        q: 0.8,
+        reverbSend: 0.65,
+      });
+      this.triggerTone({
+        type: 'sawtooth',
+        freqStart: 260,
+        freqEnd: 48,
+        duration: 0.13,
+        delay,
+        gain: 0.36,
+        attack: 0.002,
+        filterCutoff: 750,
+        reverbSend: 0.45,
+      });
+      this.triggerNoiseBurst({
+        duration: 0.055,
+        delay,
+        gain: 0.34,
+        filterType: 'highpass',
+        freqStart: 4400,
+        reverbSend: 0.5,
+      });
+    }
+  }
+
+  private triggerCannonShot(kind: 'tank' | 'mech', delay = 0): void {
+    if (kind === 'tank') {
+      // 125mm tank cannon blast: sub-pressure thump + propellant crack + metallic breech ring
+      this.triggerTone({
+        type: 'sine',
+        freqStart: 155,
+        freqEnd: 24,
+        duration: 0.54,
+        delay,
+        gain: 0.58,
+        attack: 0.003,
+        reverbSend: 0.48,
+      });
+      this.triggerNoiseBurst({
+        duration: 0.16,
+        delay,
+        gain: 0.5,
+        filterType: 'bandpass',
+        freqStart: 1450,
+        freqEnd: 210,
+        q: 0.75,
+        reverbSend: 0.58,
+      });
+      this.triggerNoiseBurst({
+        duration: 0.65,
+        delay: delay + 0.02,
+        gain: 0.46,
+        filterType: 'lowpass',
+        freqStart: 560,
+        freqEnd: 65,
+        pink: true,
+        reverbSend: 0.7,
+      });
+      this.triggerTone({
+        type: 'triangle',
+        freqStart: 350,
+        freqEnd: 145,
+        duration: 0.22,
+        delay: delay + 0.01,
+        gain: 0.18,
+        reverbSend: 0.45,
+      });
+    } else {
+      // War Robots heavy armored cannon blast: cannon boom + futuristic rail resonance
+      this.triggerTone({
+        type: 'sine',
+        freqStart: 175,
+        freqEnd: 28,
+        duration: 0.44,
+        delay,
+        gain: 0.52,
+        attack: 0.003,
+        reverbSend: 0.45,
+      });
+      this.triggerNoiseBurst({
+        duration: 0.14,
+        delay,
+        gain: 0.46,
+        filterType: 'bandpass',
+        freqStart: 1950,
+        freqEnd: 280,
+        q: 0.85,
+        reverbSend: 0.55,
+      });
+      this.triggerTone({
+        type: 'sawtooth',
+        freqStart: 480,
+        freqEnd: 92,
+        duration: 0.22,
+        delay,
+        gain: 0.24,
+        filterCutoff: 1350,
+        reverbSend: 0.45,
+      });
+    }
+  }
+
+  private triggerMissileWhistle(
+    startFreq: number,
+    endFreq: number,
+    duration: number,
+    delay = 0,
+    gain = 0.16
+  ): void {
+    // Aerodynamic falling rocket/shell whistle (filtered wind bands instead of synth sine pew)
+    this.triggerNoiseBurst({
+      duration,
+      delay,
+      gain: gain * 1.05,
+      filterType: 'bandpass',
+      freqStart: startFreq,
+      freqEnd: endFreq,
+      q: 4.5,
+      reverbSend: 0.32,
+    });
+    this.triggerNoiseBurst({
+      duration,
+      delay,
+      gain: gain * 0.8,
+      filterType: 'bandpass',
+      freqStart: startFreq * 0.6,
+      freqEnd: endFreq * 0.7,
+      q: 1.4,
+      pink: true,
+      reverbSend: 0.25,
+    });
+  }
+
+  private triggerExplosion(scale: 'small' | 'medium' | 'massive', delay = 0): void {
+    const g = scale === 'massive' ? 0.56 : scale === 'medium' ? 0.44 : 0.34;
+    const dur = scale === 'massive' ? 0.76 : scale === 'medium' ? 0.52 : 0.36;
+    this.triggerTone({
+      type: 'sine',
+      freqStart: scale === 'massive' ? 132 : 148,
+      freqEnd: 24,
+      duration: dur * 0.85,
+      delay,
+      gain: g,
+      attack: 0.003,
+      reverbSend: 0.45,
+    });
+    this.triggerNoiseBurst({
+      duration: 0.12,
+      delay,
+      gain: g * 0.88,
+      filterType: 'bandpass',
+      freqStart: 1650,
+      freqEnd: 290,
+      q: 0.8,
+      reverbSend: 0.55,
+    });
+    this.triggerNoiseBurst({
+      duration: dur,
+      delay: delay + 0.015,
+      gain: g * 0.86,
+      filterType: 'lowpass',
+      freqStart: 720,
+      freqEnd: 72,
+      pink: true,
+      reverbSend: 0.72,
+    });
+  }
+
+  private triggerRoar(
+    kind: 'vampire' | 'demon' | 'dogs' | 'gargoyle' | 'zombie',
+    delay = 0
+  ): void {
+    if (!this.ctx || !this.sfxBus) return;
+    const ctx = this.ctx;
+    const start = ctx.currentTime + delay;
+
+    if (kind === 'demon') {
+      // Abyssal multi-layered demonic roar: sub rumble + formant growl + breath snarl
+      const dur = 0.56;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(520, start);
+      filter.frequency.exponentialRampToValueAtTime(210, start + dur);
+      filter.Q.setValueAtTime(2.6, start);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.linearRampToValueAtTime(0.38, start + 0.045);
+      g.gain.setValueAtTime(0.32, start + dur * 0.52);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      [76, 81.5, 114].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq * 1.18, start);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.62, start + dur);
+        const og = ctx.createGain();
+        og.gain.setValueAtTime(idx === 0 ? 0.5 : 0.3, start);
+        osc.connect(og);
+        og.connect(filter);
+        osc.start(start);
+        osc.stop(start + dur + 0.05);
+      });
+
+      filter.connect(g);
+      g.connect(this.sfxBus);
+      if (this.reverbNode) {
+        const send = ctx.createGain();
+        send.gain.setValueAtTime(0.68, start);
+        g.connect(send);
+        send.connect(this.reverbNode);
+      }
+
+      this.triggerTone({
+        type: 'sine',
+        freqStart: 92,
+        freqEnd: 28,
+        duration: 0.58,
+        delay,
+        gain: 0.42,
+        reverbSend: 0.55,
+      });
+      this.triggerNoiseBurst({
+        duration: 0.48,
+        delay: delay + 0.02,
+        gain: 0.28,
+        filterType: 'bandpass',
+        freqStart: 960,
+        freqEnd: 240,
+        q: 1.5,
+        pink: true,
+        reverbSend: 0.62,
+      });
+    } else if (kind === 'vampire') {
+      // Vampiric predatory snarl-roar + razor hiss
+      const dur = 0.42;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(860, start);
+      filter.frequency.exponentialRampToValueAtTime(340, start + dur);
+      filter.Q.setValueAtTime(2.8, start);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.linearRampToValueAtTime(0.32, start + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      [148, 156, 224].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq * 1.22, start);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.68, start + dur);
+        const og = ctx.createGain();
+        og.gain.setValueAtTime(idx === 0 ? 0.46 : 0.28, start);
+        osc.connect(og);
+        og.connect(filter);
+        osc.start(start);
+        osc.stop(start + dur + 0.04);
+      });
+
+      filter.connect(g);
+      g.connect(this.sfxBus);
+      if (this.reverbNode) {
+        const send = ctx.createGain();
+        send.gain.setValueAtTime(0.56, start);
+        g.connect(send);
+        send.connect(this.reverbNode);
+      }
+
+      this.triggerNoiseBurst({
+        duration: 0.34,
+        delay,
+        gain: 0.26,
+        filterType: 'bandpass',
+        freqStart: 3200,
+        freqEnd: 820,
+        q: 1.8,
+        reverbSend: 0.48,
+      });
+    } else if (kind === 'dogs') {
+      // Rapid vicious barks + feral snarl
+      [0, 0.11, 0.22].forEach((d, idx) => {
+        this.triggerTone({
+          type: 'sawtooth',
+          freqStart: 220 + idx * 35,
+          freqEnd: 115,
+          duration: 0.1,
+          delay: delay + d,
+          gain: 0.24,
+          attack: 0.008,
+          filterCutoff: 950,
+          reverbSend: 0.35,
+        });
+        this.triggerNoiseBurst({
+          duration: 0.09,
+          delay: delay + d,
+          gain: 0.22,
+          filterType: 'bandpass',
+          freqStart: 1350,
+          freqEnd: 460,
+          q: 1.6,
+        });
+      });
+    } else if (kind === 'gargoyle') {
+      // Deep stone gargoyle snarl
+      this.triggerTone({
+        type: 'sawtooth',
+        freqStart: 310,
+        freqEnd: 145,
+        duration: 0.32,
+        delay,
+        gain: 0.22,
+        attack: 0.015,
+        filterCutoff: 850,
+        reverbSend: 0.45,
+      });
+      this.triggerNoiseBurst({
+        duration: 0.26,
+        delay,
+        gain: 0.22,
+        filterType: 'bandpass',
+        freqStart: 1500,
+        freqEnd: 460,
+        q: 1.4,
+        reverbSend: 0.4,
+      });
+    } else {
+      // Zombie raspy undead groan
+      this.triggerTone({
+        type: 'sawtooth',
+        freqStart: 132,
+        freqEnd: 74,
+        duration: 0.42,
+        delay,
+        gain: 0.24,
+        attack: 0.035,
+        filterCutoff: 420,
+        reverbSend: 0.5,
+      });
+      this.triggerNoiseBurst({
+        duration: 0.32,
+        delay,
+        gain: 0.18,
+        filterType: 'bandpass',
+        freqStart: 780,
+        freqEnd: 310,
+        q: 2.2,
+        pink: true,
+        reverbSend: 0.45,
+      });
+    }
+  }
+
+  private triggerClawSlashes(count: number, delay = 0): void {
+    for (let i = 0; i < count; i++) {
+      const d = delay + i * 0.075;
+      this.triggerNoiseBurst({
+        duration: 0.12,
+        delay: d,
+        gain: 0.3,
+        filterType: 'bandpass',
+        freqStart: 3100 - i * 320,
+        freqEnd: 620,
+        q: 1.4,
+        reverbSend: 0.4,
+      });
+      this.triggerTone({
+        type: 'sawtooth',
+        freqStart: 320 - i * 30,
+        freqEnd: 62,
+        duration: 0.14,
+        delay: d,
+        gain: 0.22,
+        attack: 0.004,
+        filterCutoff: 780,
+      });
+    }
+  }
+
+  private triggerHumanScreams(delay = 0): void {
+    if (!this.ctx || !this.sfxBus) return;
+    const ctx = this.ctx;
+    const baseStart = ctx.currentTime + delay;
+
+    // Multi-voice haunting human cries/wails synthesized with formant filters & vocal vibrato
+    const voices = [
+      { f0: 660, f1: 490, formant: 1180, d: 0.0, dur: 0.58, g: 0.17 },
+      { f0: 870, f1: 630, formant: 1450, d: 0.06, dur: 0.64, g: 0.16 },
+      { f0: 540, f1: 385, formant: 940, d: 0.13, dur: 0.66, g: 0.15 },
+      { f0: 990, f1: 710, formant: 1620, d: 0.2, dur: 0.52, g: 0.13 },
+    ];
+
+    voices.forEach((v, idx) => {
+      const s = baseStart + v.d;
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(v.f0 * 0.92, s);
+      osc.frequency.linearRampToValueAtTime(v.f0, s + v.dur * 0.18);
+      osc.frequency.exponentialRampToValueAtTime(v.f1, s + v.dur);
+
+      // Vocal vibrato
+      const lfo = ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(5.8 + idx * 0.7, s);
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.setValueAtTime(14 + idx * 3, s);
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+
+      const vocalFormant = ctx.createBiquadFilter();
+      vocalFormant.type = 'bandpass';
+      vocalFormant.frequency.setValueAtTime(v.formant, s);
+      vocalFormant.frequency.exponentialRampToValueAtTime(v.formant * 0.68, s + v.dur);
+      vocalFormant.Q.setValueAtTime(3.6, s);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, s);
+      env.gain.linearRampToValueAtTime(v.g, s + 0.065);
+      env.gain.setValueAtTime(v.g * 0.78, s + v.dur * 0.55);
+      env.gain.exponentialRampToValueAtTime(0.0001, s + v.dur);
+
+      osc.connect(vocalFormant);
+      vocalFormant.connect(env);
+      env.connect(this.sfxBus!);
+      if (this.reverbNode) {
+        const send = ctx.createGain();
+        send.gain.setValueAtTime(0.68, s);
+        env.connect(send);
+        send.connect(this.reverbNode);
+      }
+
+      osc.start(s);
+      lfo.start(s);
+      osc.stop(s + v.dur + 0.05);
+      lfo.stop(s + v.dur + 0.05);
+    });
+  }
+
+  private triggerRotorChop(blades: number, spacing: number, delay = 0): void {
+    for (let i = 0; i < blades; i++) {
+      const d = delay + i * spacing;
+      this.triggerNoiseBurst({
+        duration: 0.038,
+        delay: d,
+        gain: 0.2,
+        filterType: 'lowpass',
+        freqStart: 440,
+        freqEnd: 110,
+        pink: true,
+      });
+      this.triggerTone({
+        type: 'sine',
+        freqStart: 88,
+        freqEnd: 46,
+        duration: 0.042,
+        delay: d,
+        gain: 0.14,
+        attack: 0.004,
+      });
+    }
+  }
+
+  private triggerDroneBuzz(duration: number, delay = 0): void {
+    [110, 165].forEach((f, idx) => {
+      this.triggerTone({
+        type: 'sawtooth',
+        freqStart: f,
+        duration,
+        delay,
+        gain: idx === 0 ? 0.11 : 0.075,
+        attack: 0.025,
+        filterCutoff: 520,
+        reverbSend: 0.2,
+      });
+    });
+    this.triggerNoiseBurst({
+      duration,
+      delay,
+      gain: 0.12,
+      filterType: 'bandpass',
+      freqStart: 640,
+      q: 1.1,
+    });
+  }
+
+  // =========================================================================
+  // CARD-SPECIFIC COMBAT AUDIO DISPATCHER (ALL 46 CARDS)
+  // =========================================================================
+
+  public playCardCombat(
+    cardId: string,
+    phase: 'cast' | 'impact' | 'full',
+    opts: CardCombatSfxOptions = {}
+  ): void {
+    if (!this.canPlaySfx()) return;
+
+    const targetCount = Math.max(1, opts.targetCount ?? 1);
+    const sf = Math.max(0.45, Math.min(1.2, opts.speedFactor ?? 1));
+    const impactOffset = phase === 'full' ? 0.22 * sf : 0;
+
+    switch (cardId) {
+      // 1. ПОЛИЦЕЙСКИЙ — пистолет: минимум 2 выстрела из ручного оружия
+      case 'policeman': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.03,
+            gain: 0.14,
+            filterType: 'highpass',
+            freqStart: 2800,
+          });
+          // At least 2 distinct handgun shots synced 1-to-1 with bullet launches
+          this.triggerGunshot('pistol', 0.065 * sf);
+          this.triggerGunshot('pistol', 0.185 * sf);
+          if (targetCount >= 2) {
+            this.triggerGunshot('pistol', 0.295 * sf);
+          }
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.05,
+            delay: impactOffset,
+            gain: 0.22,
+            filterType: 'bandpass',
+            freqStart: 2500,
+            freqEnd: 1050,
+            q: 0.9,
+          });
+          this.triggerTone({
+            type: 'triangle',
+            freqStart: 145,
+            freqEnd: 58,
+            duration: 0.048,
+            delay: impactOffset,
+            gain: 0.18,
+            attack: 0.002,
+          });
+        }
+        break;
+      }
+
+      // 2. АРМИЯ — 4 выстрела из ручного оружия (по 2 пули в каждую цель)
+      case 'army':
+      case 'reserves': {
+        if (phase === 'cast' || phase === 'full') {
+          if (cardId === 'reserves') {
+            this.triggerNoiseBurst({
+              duration: 0.04,
+              gain: 0.11,
+              filterType: 'bandpass',
+              freqStart: 1800,
+              q: 1.0,
+            });
+          }
+          for (let i = 0; i < 4; i++) {
+            this.triggerGunshot('rifle', (0.05 + i * 0.078) * sf);
+          }
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.1,
+            delay: impactOffset,
+            gain: 0.22,
+            filterType: 'bandpass',
+            freqStart: 2400,
+            freqEnd: 650,
+            q: 1.1,
+          });
+        }
+        break;
+      }
+
+      // 3. ПИКАП С ПУЛЕМЁТОМ — плотная пулемётная очередь
+      case 'pickup_truck': {
+        if (phase === 'cast' || phase === 'full') {
+          for (let i = 0; i < 5; i++) {
+            this.triggerGunshot('mg', (0.045 + i * 0.056) * sf);
+          }
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.12,
+            delay: impactOffset,
+            gain: 0.25,
+            filterType: 'bandpass',
+            freqStart: 1900,
+            freqEnd: 420,
+            q: 1.0,
+          });
+        }
+        break;
+      }
+
+      // 4. СНАЙПЕР И ЭКЗО-ОТРЯД — щелчок затвора / стелс-импульс + точный выстрел
+      case 'sniper':
+      case 'exo_squad': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.035,
+            gain: 0.15,
+            filterType: 'bandpass',
+            freqStart: 2400,
+            freqEnd: 1200,
+            q: 0.9,
+          });
+          this.triggerTone({
+            type: 'triangle',
+            freqStart: 180,
+            freqEnd: 90,
+            duration: 0.022,
+            delay: 0.025,
+            gain: 0.12,
+            attack: 0.002,
+          });
+          this.triggerGunshot('sniper', 0.11 * sf);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.065,
+            delay: impactOffset,
+            gain: 0.26,
+            filterType: 'bandpass',
+            freqStart: 2800,
+            freqEnd: 900,
+            q: 0.85,
+          });
+          this.triggerTone({
+            type: 'triangle',
+            freqStart: 165,
+            freqEnd: 52,
+            duration: 0.065,
+            delay: impactOffset,
+            gain: 0.22,
+            attack: 0.002,
+          });
+        }
+        break;
+      }
+
+      // 5. ТАНК — тяжёлый выстрел танковой пушки + разрыв бронебойного снаряда
+      case 'tank': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.055,
+            gain: 0.18,
+            filterType: 'bandpass',
+            freqStart: 950,
+            freqEnd: 380,
+            q: 1.5,
+          });
+          this.triggerCannonShot('tank', 0.09 * sf);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerExplosion('medium', impactOffset);
+        }
+        break;
+      }
+
+      // 6. БОЕВЫЕ РОБОТЫ — гидравлика + залп тяжёлой пушки меха
+      case 'war_robots': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerTone({
+            type: 'sawtooth',
+            freqStart: 95,
+            freqEnd: 62,
+            duration: 0.1,
+            gain: 0.16,
+            filterCutoff: 380,
+          });
+          this.triggerNoiseBurst({
+            duration: 0.045,
+            gain: 0.14,
+            filterType: 'bandpass',
+            freqStart: 1200,
+            freqEnd: 500,
+            q: 1.0,
+          });
+          this.triggerCannonShot('mech', 0.085 * sf);
+          this.triggerCannonShot('mech', 0.185 * sf);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerExplosion('medium', impactOffset);
+        }
+        break;
+      }
+
+      // 7. БПЛА — жужжание квадрокоптера + свистящее пикирование ракеты + взрыв
+      case 'drone_squad': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerDroneBuzz(0.24 * sf, 0);
+          this.triggerMissileWhistle(1680, 340, 0.22 * sf, 0.05 * sf, 0.17);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerExplosion('medium', impactOffset);
+        }
+        break;
+      }
+
+      // 8. САМОЛЁТНАЯ АВИАЦИЯ — реактивный пролёт + свист ракет + мощный удар
+      case 'jet_aviation': {
+        if (phase === 'cast' || phase === 'full') {
+          // Supersonic jet afterburner sweep
+          this.triggerNoiseBurst({
+            duration: 0.34 * sf,
+            gain: 0.28,
+            filterType: 'bandpass',
+            freqStart: 420,
+            freqEnd: 2450,
+            q: 1.1,
+            reverbSend: 0.55,
+          });
+          this.triggerMissileWhistle(1820, 310, 0.25 * sf, 0.03 * sf, 0.18);
+          this.triggerMissileWhistle(1620, 290, 0.23 * sf, 0.09 * sf, 0.15);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerExplosion('massive', impactOffset);
+        }
+        break;
+      }
+
+      // 9. ВЕРТОЛЁТНАЯ АВИАЦИЯ — стрекот винтов + залп свистящих НУРСов + взрывы
+      case 'heli_aviation': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerRotorChop(6, 0.048 * sf, 0);
+          this.triggerMissileWhistle(1520, 350, 0.21 * sf, 0.04 * sf, 0.16);
+          this.triggerMissileWhistle(1400, 330, 0.21 * sf, 0.11 * sf, 0.14);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerExplosion('medium', impactOffset);
+          this.triggerExplosion('small', impactOffset + 0.09 * sf);
+        }
+        break;
+      }
+
+      // 10. АРТИЛЛЕРИЯ / АРТИЛЛЕРИСТ — залп гаубиц + хор свистящих ракет + ковровый разрыв
+      case 'artillery':
+      case 'seer':
+      case 'artillerist': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerTone({
+            type: 'sine',
+            freqStart: 120,
+            freqEnd: 38,
+            duration: 0.16,
+            gain: 0.3,
+          });
+          this.triggerMissileWhistle(1580, 265, 0.26 * sf, 0.01 * sf, 0.18);
+          this.triggerMissileWhistle(1420, 250, 0.24 * sf, 0.075 * sf, 0.16);
+          this.triggerMissileWhistle(1680, 285, 0.22 * sf, 0.13 * sf, 0.14);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerExplosion('massive', impactOffset);
+          this.triggerExplosion('medium', impactOffset + 0.08 * sf);
+        }
+        break;
+      }
+
+      // 11. ВАМПИР — шипящий демонический рык + порезы когтями
+      case 'vampire': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.14,
+            gain: 0.18,
+            filterType: 'bandpass',
+            freqStart: 620,
+            freqEnd: 1950,
+            q: 1.6,
+            pink: true,
+          });
+          this.triggerRoar('vampire', 0.04 * sf);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerClawSlashes(3, impactOffset);
+        }
+        break;
+      }
+
+      // 12. ДЕМОН — глубокий инфернальный демонический рёв + сокрушительные порезы
+      case 'demon': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerRoar('demon', 0.01 * sf);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerClawSlashes(4, impactOffset);
+          this.triggerTone({
+            type: 'sine',
+            freqStart: 110,
+            freqEnd: 28,
+            duration: 0.36,
+            delay: impactOffset,
+            gain: 0.38,
+            reverbSend: 0.55,
+          });
+        }
+        break;
+      }
+
+      // 13. БЕШЕНЫЕ ПСЫ — рычание, лай и укус
+      case 'rabid_dogs': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerRoar('dogs', 0);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerClawSlashes(2, impactOffset);
+        }
+        break;
+      }
+
+      // 14. ГАРГУЛЬЯ — крик и удар каменных когтей
+      case 'gargoyle': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerRoar('gargoyle', 0);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerClawSlashes(2, impactOffset);
+        }
+        break;
+      }
+
+      // 15. ЗОМБИ — хриплый стон мертвеца + раздирание когтями
+      case 'zombie': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerRoar('zombie', 0);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerClawSlashes(2, impactOffset);
+        }
+        break;
+      }
+
+      // 16. КАМЕННЫЙ ГОЛЕМ — тяжёлая поступь и камнепад
+      case 'stone_golem': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerTone({
+            type: 'sine',
+            freqStart: 98,
+            freqEnd: 32,
+            duration: 0.16,
+            gain: 0.32,
+          });
+          this.triggerTone({
+            type: 'sine',
+            freqStart: 88,
+            freqEnd: 28,
+            duration: 0.18,
+            delay: 0.12 * sf,
+            gain: 0.36,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerExplosion('medium', impactOffset);
+          this.triggerNoiseBurst({
+            duration: 0.24,
+            delay: impactOffset + 0.04 * sf,
+            gain: 0.32,
+            filterType: 'bandpass',
+            freqStart: 1200,
+            freqEnd: 240,
+            q: 1.3,
+          });
+        }
+        break;
+      }
+
+      // 17. ЧУМА — крики людей + ядовитое шипение и мрачный гул
+      case 'plague': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerHumanScreams(0.02 * sf);
+          this.triggerNoiseBurst({
+            duration: 0.45 * sf,
+            gain: 0.22,
+            filterType: 'bandpass',
+            freqStart: 2200,
+            freqEnd: 520,
+            q: 1.8,
+            pink: true,
+            reverbSend: 0.6,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerHumanScreams(impactOffset);
+          this.playCombatArchetype('toxic', 'impact');
+        }
+        break;
+      }
+
+      // 18. СТРАШНАЯ БОЛЕЗНЬ / ПАРАЗИТ
+      case 'terrible_disease': {
+        if (phase === 'cast' || phase === 'full') {
+          this.playCombatArchetype('toxic', 'cast');
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.playCombatArchetype('toxic', 'impact');
+          this.triggerNoiseBurst({
+            duration: 0.16,
+            delay: impactOffset,
+            gain: 0.24,
+            filterType: 'highpass',
+            freqStart: 3200,
+            reverbSend: 0.45,
+          });
+        }
+        break;
+      }
+
+      case 'parasite': {
+        if (phase === 'cast' || phase === 'full') {
+          [0, 0.05, 0.1].forEach((d) => {
+            this.triggerNoiseBurst({
+              duration: 0.03,
+              delay: d * sf,
+              gain: 0.16,
+              filterType: 'highpass',
+              freqStart: 3800,
+            });
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerTone({
+            type: 'sawtooth',
+            freqStart: 260,
+            freqEnd: 82,
+            duration: 0.18,
+            delay: impactOffset,
+            gain: 0.22,
+            filterCutoff: 650,
+          });
+        }
+        break;
+      }
+
+      // 19. МОЛНИИ И ЭЛЕКТРИЧЕСТВО
+      case 'abnormal_lightning':
+      case 'ball_lightning':
+      case 'jammer': {
+        if (phase === 'cast' || phase === 'full') {
+          if (cardId === 'ball_lightning') {
+            this.triggerTone({
+              type: 'sawtooth',
+              freqStart: 110,
+              duration: 0.22 * sf,
+              gain: 0.18,
+              filterCutoff: 420,
+              reverbSend: 0.3,
+            });
+            this.triggerNoiseBurst({
+              duration: 0.16 * sf,
+              gain: 0.14,
+              filterType: 'highpass',
+              freqStart: 3200,
+            });
+          } else {
+            this.playCombatArchetype('lightning', 'cast');
+          }
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.playCombatArchetype('lightning', 'impact');
+        }
+        break;
+      }
+
+      // 20. РАЗРЯД БЕЗДНЫ / СТИХИЙНОЕ БЕДСТВИЕ / ТЁМНЫЙ ПОДРЫВНИК
+      case 'energy_storm': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerTone({
+            type: 'sawtooth',
+            freqStart: 360,
+            freqEnd: 72,
+            duration: 0.22 * sf,
+            gain: 0.2,
+            filterCutoff: 950,
+            reverbSend: 0.55,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.playCombatArchetype('lightning', 'impact');
+          this.triggerExplosion('medium', impactOffset);
+        }
+        break;
+      }
+
+      case 'natural_disaster': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.28 * sf,
+            gain: 0.24,
+            filterType: 'lowpass',
+            freqStart: 320,
+            freqEnd: 85,
+            pink: true,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerExplosion('massive', impactOffset);
+        }
+        break;
+      }
+
+      case 'dark_sapper': {
+        if (phase === 'cast' || phase === 'full') {
+          // Fuse hiss + dry mechanical charge click (no square beeps)
+          this.triggerNoiseBurst({
+            duration: 0.18 * sf,
+            gain: 0.18,
+            filterType: 'highpass',
+            freqStart: 2800,
+          });
+          this.triggerNoiseBurst({
+            duration: 0.028,
+            gain: 0.16,
+            filterType: 'bandpass',
+            freqStart: 1600,
+            q: 0.9,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerExplosion('medium', impactOffset);
+        }
+        break;
+      }
+
+      // 21. СВЕТОШУМОВАЯ ГРАНАТА — чека + ослепляющий взрыв (без писка в ушах)
+      case 'flashbang': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.035,
+            gain: 0.16,
+            filterType: 'highpass',
+            freqStart: 2800,
+          });
+          this.triggerNoiseBurst({
+            duration: 0.035,
+            delay: 0.03,
+            gain: 0.14,
+            filterType: 'bandpass',
+            freqStart: 1900,
+            freqEnd: 1100,
+            q: 1.0,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.18,
+            delay: impactOffset,
+            gain: 0.44,
+            filterType: 'bandpass',
+            freqStart: 2800,
+            freqEnd: 460,
+            q: 0.85,
+            reverbSend: 0.45,
+          });
+          this.triggerTone({
+            type: 'sine',
+            freqStart: 135,
+            freqEnd: 34,
+            duration: 0.22,
+            delay: impactOffset,
+            gain: 0.38,
+          });
+        }
+        break;
+      }
+
+      // 22. ЗАЩИТА / ПОДДЕРЖКА (Инженер, Учёный, Наука, Медик, Эвакуация, Вызов, Расчёт)
+      case 'engineer':
+      case 'scientist':
+      case 'progressive_science': {
+        if (phase === 'cast' || phase === 'full') {
+          if (cardId === 'engineer') {
+            this.triggerNoiseBurst({
+              duration: 0.06,
+              gain: 0.18,
+              filterType: 'bandpass',
+              freqStart: 2200,
+              freqEnd: 900,
+              q: 1.8,
+            });
+          }
+          this.playCombatArchetype('shield_dome', 'cast');
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.playCombatArchetype('shield_dome', 'impact');
+        }
+        break;
+      }
+
+      case 'medic': {
+        if (phase === 'cast' || phase === 'full') {
+          // Defibrillator capacitor charge hum & electric crackle
+          this.triggerTone({
+            type: 'sawtooth',
+            freqStart: 150,
+            freqEnd: 340,
+            duration: 0.18 * sf,
+            gain: 0.12,
+            attack: 0.015,
+            filterCutoff: 900,
+          });
+          this.triggerNoiseBurst({
+            duration: 0.12 * sf,
+            gain: 0.09,
+            filterType: 'bandpass',
+            freqStart: 2200,
+            q: 1.0,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.075,
+            delay: impactOffset,
+            gain: 0.26,
+            filterType: 'bandpass',
+            freqStart: 2400,
+            freqEnd: 700,
+            q: 1.4,
+          });
+          this.playStatusEffect('revive');
+        }
+        break;
+      }
+
+      case 'evacuation': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerRotorChop(4, 0.055 * sf, 0);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.playStatusEffect('evacuate');
+        }
+        break;
+      }
+
+      case 'call_reserves': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.08,
+            gain: 0.16,
+            filterType: 'bandpass',
+            freqStart: 1900,
+            freqEnd: 1100,
+            q: 1.2,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerTone({
+            type: 'sine',
+            freqStart: 115,
+            freqEnd: 44,
+            duration: 0.16,
+            delay: impactOffset,
+            gain: 0.28,
+          });
+          this.triggerTone({
+            type: 'sine',
+            freqStart: 105,
+            freqEnd: 40,
+            duration: 0.16,
+            delay: impactOffset + 0.09 * sf,
+            gain: 0.24,
+          });
+        }
+        break;
+      }
+
+      case 'cold_calculation': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.06,
+            gain: 0.15,
+            filterType: 'bandpass',
+            freqStart: 1100,
+            freqEnd: 550,
+            q: 0.9,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.12,
+            delay: impactOffset,
+            gain: 0.18,
+            filterType: 'bandpass',
+            freqStart: 850,
+            freqEnd: 420,
+            q: 0.85,
+          });
+          this.triggerTone({
+            type: 'sine',
+            freqStart: 110,
+            freqEnd: 45,
+            duration: 0.14,
+            delay: impactOffset,
+            gain: 0.22,
+          });
+        }
+        break;
+      }
+
+      // 23. СВЯТЫЕ КАРТЫ (Инквизитор, Боевая церковь, Молитва)
+      case 'priest':
+      case 'battle_church':
+      case 'prayer': {
+        if (phase === 'cast' || phase === 'full') {
+          if (cardId === 'battle_church') {
+            // Pipe organ chord
+            [146.83, 220.0, 293.66].forEach((f) => {
+              this.triggerTone({
+                type: 'sawtooth',
+                freqStart: f,
+                duration: 0.26 * sf,
+                gain: 0.09,
+                filterCutoff: 680,
+                reverbSend: 0.65,
+              });
+            });
+          } else {
+            this.playCombatArchetype('holy_purge', 'cast');
+          }
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.playCombatArchetype('holy_purge', 'impact');
+        }
+        break;
+      }
+
+      // 24. НЕЖИТЬ И ТЁМНАЯ МАГИЯ (Старый колдун, Некромант, Заклинатель, Ведьма, Покров тьмы, Гипноз, Великий ужас, Бес, Злой дух, Призрак)
+      case 'old_wizard': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerTone({
+            type: 'sine',
+            freqStart: 118,
+            freqEnd: 44,
+            duration: 0.2,
+            gain: 0.25,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          // Crystalline shield shatter + occult chime
+          this.triggerNoiseBurst({
+            duration: 0.22,
+            delay: impactOffset,
+            gain: 0.28,
+            filterType: 'highpass',
+            freqStart: 3200,
+            reverbSend: 0.55,
+          });
+          this.playCombatArchetype('arcane_ritual', 'impact');
+        }
+        break;
+      }
+
+      case 'necromancer':
+      case 'conjurer': {
+        if (phase === 'cast' || phase === 'full') {
+          this.playCombatArchetype('arcane_ritual', 'cast');
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.playCombatArchetype('arcane_ritual', 'impact');
+        }
+        break;
+      }
+
+      case 'witch':
+      case 'dark_veil': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.26 * sf,
+            gain: 0.2,
+            filterType: 'bandpass',
+            freqStart: 340,
+            freqEnd: 1100,
+            q: 1.1,
+            pink: true,
+            reverbSend: 0.45,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerTone({
+            type: 'sawtooth',
+            freqStart: 98,
+            freqEnd: 48,
+            duration: 0.26,
+            delay: impactOffset,
+            gain: 0.22,
+            filterCutoff: 340,
+            reverbSend: 0.45,
+          });
+        }
+        break;
+      }
+
+      case 'hypnosis': {
+        if (phase === 'cast' || phase === 'full') {
+          // Deep pulsing shadowy whisper & dark sub-chord (no squeaks)
+          this.triggerNoiseBurst({
+            duration: 0.28 * sf,
+            gain: 0.16,
+            filterType: 'bandpass',
+            freqStart: 650,
+            q: 0.9,
+            pink: true,
+            reverbSend: 0.35,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          [73.42, 110.0].forEach((f, idx) => {
+            this.triggerTone({
+              type: 'sawtooth',
+              freqStart: f,
+              duration: 0.3,
+              delay: impactOffset + idx * 0.05 * sf,
+              gain: 0.13,
+              attack: 0.025,
+              filterCutoff: 320,
+              reverbSend: 0.35,
+            });
+          });
+        }
+        break;
+      }
+
+      case 'great_terror': {
+        if (phase === 'cast' || phase === 'full') {
+          // Deep eldritch rumble & wind howl (no high squeak)
+          this.triggerTone({
+            type: 'sawtooth',
+            freqStart: 140,
+            freqEnd: 62,
+            duration: 0.28 * sf,
+            gain: 0.24,
+            filterCutoff: 420,
+            reverbSend: 0.5,
+          });
+          this.triggerNoiseBurst({
+            duration: 0.26 * sf,
+            gain: 0.2,
+            filterType: 'bandpass',
+            freqStart: 780,
+            freqEnd: 260,
+            q: 1.2,
+            pink: true,
+            reverbSend: 0.45,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerTone({
+            type: 'sine',
+            freqStart: 96,
+            freqEnd: 28,
+            duration: 0.42,
+            delay: impactOffset,
+            gain: 0.44,
+            reverbSend: 0.55,
+          });
+          this.triggerTone({
+            type: 'sine',
+            freqStart: 88,
+            freqEnd: 28,
+            duration: 0.35,
+            delay: impactOffset + 0.14 * sf,
+            gain: 0.3,
+          });
+        }
+        break;
+      }
+
+      case 'imp': {
+        if (phase === 'cast' || phase === 'full') {
+          // Raspy low feral imp snarl (no high pitch squeak)
+          this.triggerTone({
+            type: 'sawtooth',
+            freqStart: 185,
+            freqEnd: 125,
+            duration: 0.1,
+            gain: 0.18,
+            filterCutoff: 720,
+          });
+          this.triggerTone({
+            type: 'sawtooth',
+            freqStart: 240,
+            freqEnd: 130,
+            duration: 0.12,
+            delay: 0.08 * sf,
+            gain: 0.18,
+            filterCutoff: 720,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerClawSlashes(2, impactOffset);
+        }
+        break;
+      }
+
+      case 'astral_hunter': {
+        if (phase === 'cast' || phase === 'full') {
+          // Ethereal bowstring draw + astral shimmer
+          this.triggerNoiseBurst({
+            duration: 0.14 * sf,
+            gain: 0.16,
+            filterType: 'bandpass',
+            freqStart: 950,
+            freqEnd: 2400,
+            q: 1.5,
+            reverbSend: 0.45,
+          });
+          this.triggerTone({
+            type: 'sine',
+            freqStart: 420,
+            freqEnd: 780,
+            duration: 0.14 * sf,
+            gain: 0.14,
+            attack: 0.01,
+            reverbSend: 0.5,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.playCombatArchetype('arcane_ritual', 'impact');
+        }
+        break;
+      }
+
+      case 'evil_spirit':
+      case 'ghost': {
+        if (phase === 'cast' || phase === 'full') {
+          // Hollow spectral wind & deep moan (no sine whistle)
+          this.triggerNoiseBurst({
+            duration: 0.3 * sf,
+            gain: 0.2,
+            filterType: 'bandpass',
+            freqStart: 720,
+            freqEnd: 320,
+            q: 1.3,
+            pink: true,
+            reverbSend: 0.5,
+          });
+          this.triggerTone({
+            type: 'sawtooth',
+            freqStart: 146,
+            freqEnd: 92,
+            duration: 0.28 * sf,
+            gain: 0.15,
+            attack: 0.03,
+            filterCutoff: 340,
+            reverbSend: 0.45,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerClawSlashes(3, impactOffset);
+        }
+        break;
+      }
+
+      // 25. КИБЕРПРИШЕЛЬЦЫ (Орбитальный лазер, ЭМИ-шторм, Гравитационный импульс, Дроны, Командор, Ядро, Глушитель и др.)
+      case 'orbital_knight':
+      case 'heavy_automaton':
+      case 'giant_hunter': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerCannonShot('mech', 0.04 * sf);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerExplosion('medium', impactOffset);
+        }
+        break;
+      }
+
+      case 'shuttle_dreadnought':
+      case 'siege_drone': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerDroneBuzz(0.18 * sf, 0);
+          this.triggerCannonShot('mech', 0.06 * sf);
+          this.triggerCannonShot('mech', 0.16 * sf);
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerExplosion('massive', impactOffset);
+        }
+        break;
+      }
+
+      case 'cyber_commander':
+      case 'plasma_turret':
+      case 'scanner_hunter':
+      case 'phase_scout':
+      case 'steel_arachnid':
+      case 'mechanical_scarab':
+      case 'combat_drones':
+      case 'sapper_drone':
+      case 'stealth_probe': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerTone({
+            type: 'sawtooth',
+            freqStart: 420,
+            freqEnd: 110,
+            duration: 0.11 * sf,
+            gain: 0.2,
+            filterCutoff: 1400,
+          });
+          this.triggerGunshot(cardId === 'scanner_hunter' || cardId === 'cyber_commander' ? 'sniper' : 'rifle', 0.06 * sf);
+          if (targetCount >= 2) {
+            this.triggerGunshot('rifle', 0.16 * sf);
+          }
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerNoiseBurst({
+            duration: 0.09,
+            delay: impactOffset,
+            gain: 0.28,
+            filterType: 'bandpass',
+            freqStart: 2600,
+            freqEnd: 700,
+            q: 1.0,
+          });
+          this.triggerTone({
+            type: 'triangle',
+            freqStart: 165,
+            freqEnd: 48,
+            duration: 0.09,
+            delay: impactOffset,
+            gain: 0.24,
+          });
+        }
+        break;
+      }
+
+      case 'orbital_laser':
+      case 'cascade_breach': {
+        if (phase === 'cast' || phase === 'full') {
+          this.triggerTone({
+            type: 'sawtooth',
+            freqStart: 540,
+            freqEnd: 92,
+            duration: 0.22 * sf,
+            gain: 0.22,
+            filterCutoff: 1600,
+            reverbSend: 0.55,
+          });
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.triggerExplosion('massive', impactOffset);
+        }
+        break;
+      }
+
+      case 'magnetic_anomaly':
+      case 'gravity_pulse':
+      case 'neuro_jammer':
+      case 'synthetic_infiltrator': {
+        if (phase === 'cast' || phase === 'full') {
+          this.playCombatArchetype('lightning', 'cast');
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.playCombatArchetype('lightning', 'impact');
+        }
+        break;
+      }
+
+      case 'emp_storm':
+      case 'recovery_core':
+      case 'drop_beacon':
+      case 'spatial_shift':
+      case 'quantum_constructor': {
+        if (phase === 'cast' || phase === 'full') {
+          this.playCombatArchetype('shield_dome', 'cast');
+        }
+        if (phase === 'impact' || phase === 'full') {
+          this.playCombatArchetype('shield_dome', 'impact');
+          if (cardId === 'recovery_core' || cardId === 'emp_storm') {
+            this.playStatusEffect('revive');
+          }
+        }
+        break;
+      }
+
+      default: {
+        if (phase === 'full') {
+          this.playCombatArchetype('melee_strike', 'cast');
+          this.playCombatArchetype('melee_strike', 'impact');
+        } else {
+          this.playCombatArchetype('melee_strike', phase);
+        }
+        break;
+      }
     }
   }
 
@@ -1852,6 +3286,254 @@ class AtmosphericSoundEngine {
         attack: 0.035,
         filterCutoff: 420,
         reverbSend: 0.65,
+      });
+    });
+  }
+
+  /** Subtle tactile mechanical/elemental click when tapping a pet */
+  public playPetInteract(side: 'resistance' | 'dark_side' | 'cyber_aliens'): void {
+    if (!this.canPlaySfx()) return;
+    if (side === 'cyber_aliens') {
+      this.triggerNoiseBurst({
+        duration: 0.07,
+        gain: 0.16,
+        filterType: 'bandpass',
+        freqStart: 1120,
+        freqEnd: 540,
+        q: 1.1,
+      });
+      this.triggerTone({
+        type: 'triangle',
+        freqStart: 168,
+        freqEnd: 118,
+        duration: 0.09,
+        gain: 0.16,
+        filterCutoff: 460,
+        reverbSend: 0.25,
+      });
+    } else if (side === 'dark_side') {
+      this.triggerNoiseBurst({
+        duration: 0.11,
+        gain: 0.18,
+        filterType: 'bandpass',
+        freqStart: 780,
+        freqEnd: 290,
+        q: 0.9,
+      });
+      this.triggerTone({
+        type: 'sawtooth',
+        freqStart: 112,
+        freqEnd: 68,
+        duration: 0.15,
+        gain: 0.15,
+        filterCutoff: 320,
+        reverbSend: 0.45,
+      });
+    } else {
+      this.triggerNoiseBurst({
+        duration: 0.055,
+        gain: 0.16,
+        filterType: 'bandpass',
+        freqStart: 1380,
+        freqEnd: 620,
+        q: 1.0,
+      });
+      this.triggerTone({
+        type: 'triangle',
+        freqStart: 145,
+        freqEnd: 66,
+        duration: 0.075,
+        gain: 0.18,
+        filterCutoff: 420,
+        reverbSend: 0.25,
+      });
+    }
+  }
+
+  /** Rare Dark Side pet: fiery abyssal fireball whoosh, detonation, and lingering flame crackle */
+  public playPetFireball(): void {
+    if (!this.canPlaySfx()) return;
+    // Deep flame ignition whoosh
+    this.triggerNoiseBurst({
+      duration: 0.44,
+      gain: 0.32,
+      filterType: 'bandpass',
+      freqStart: 920,
+      freqEnd: 260,
+      q: 0.85,
+      reverbSend: 0.45,
+    });
+    this.triggerTone({
+      type: 'sawtooth',
+      freqStart: 138,
+      freqEnd: 56,
+      duration: 0.38,
+      gain: 0.18,
+      filterCutoff: 420,
+      reverbSend: 0.5,
+    });
+    // Impact detonation
+    this.triggerExplosion('medium', 0.46);
+    // Lingering fire crackle across the scorched zone
+    [0.62, 0.86, 1.15, 1.48].forEach((delay, idx) => {
+      this.triggerNoiseBurst({
+        duration: 0.24,
+        delay,
+        gain: 0.14 - idx * 0.025,
+        filterType: 'bandpass',
+        freqStart: 1150 - idx * 110,
+        freqEnd: 380,
+        q: 1.2,
+        reverbSend: 0.35,
+      });
+    });
+  }
+
+  /** Rare Cyber-Aliens pet: smooth turbine doppler flyby air-rush + table shockwave thud */
+  public playPetDroneFlyby(): void {
+    if (!this.canPlaySfx()) return;
+    // Approaching air turbine rush (pure sculpted airflow, no squeal)
+    this.triggerNoiseBurst({
+      duration: 0.42,
+      gain: 0.26,
+      filterType: 'bandpass',
+      freqStart: 280,
+      freqEnd: 1180,
+      q: 0.9,
+      reverbSend: 0.35,
+    });
+    // Low anti-grav engine hum
+    this.triggerTone({
+      type: 'sawtooth',
+      freqStart: 132,
+      freqEnd: 78,
+      duration: 0.65,
+      gain: 0.16,
+      attack: 0.04,
+      filterCutoff: 340,
+      reverbSend: 0.4,
+    });
+    // Passing shockwave & departing air wake
+    this.triggerNoiseBurst({
+      duration: 0.62,
+      delay: 0.34,
+      gain: 0.32,
+      filterType: 'bandpass',
+      freqStart: 1250,
+      freqEnd: 190,
+      q: 0.75,
+      reverbSend: 0.45,
+    });
+    // Sub-bass table shockwave thump as cards jump
+    this.triggerTone({
+      type: 'sine',
+      freqStart: 108,
+      freqEnd: 34,
+      duration: 0.36,
+      delay: 0.36,
+      gain: 0.34,
+      reverbSend: 0.35,
+    });
+  }
+
+  /** Rare Resistance pet: low rotor thump + pressurized rocket launches + 5 staggered shell impacts */
+  public playPetHeliSalvo(): void {
+    if (!this.canPlaySfx()) return;
+    // Rapid low rotor blade chuffs
+    [0, 0.085, 0.17, 0.255, 0.34].forEach((delay) => {
+      this.triggerNoiseBurst({
+        duration: 0.055,
+        delay,
+        gain: 0.2,
+        filterType: 'lowpass',
+        freqStart: 310,
+      });
+      this.triggerTone({
+        type: 'triangle',
+        freqStart: 92,
+        freqEnd: 46,
+        duration: 0.06,
+        delay,
+        gain: 0.18,
+        filterCutoff: 240,
+      });
+    });
+    // 5 pressurized micro-rocket whooshes
+    [0.08, 0.17, 0.26, 0.35, 0.44].forEach((delay) => {
+      this.triggerNoiseBurst({
+        duration: 0.12,
+        delay,
+        gain: 0.16,
+        filterType: 'bandpass',
+        freqStart: 1750,
+        freqEnd: 680,
+        q: 1.0,
+        reverbSend: 0.3,
+      });
+    });
+    // 5 staggered table shell crater explosions
+    [0.42, 0.52, 0.62, 0.72, 0.82].forEach((delay, idx) => {
+      this.triggerExplosion(idx === 4 ? 'medium' : 'small', delay);
+    });
+  }
+
+  /** Heavy mechanical vault latch + pneumatic hiss + warm low-mid brass chord on chest open */
+  public playChestOpen(): void {
+    if (!this.canPlaySfx()) return;
+    // Heavy metallic bolt unlatch
+    this.triggerNoiseBurst({
+      duration: 0.065,
+      gain: 0.22,
+      filterType: 'bandpass',
+      freqStart: 1050,
+      freqEnd: 360,
+      q: 1.2,
+    });
+    this.triggerTone({
+      type: 'triangle',
+      freqStart: 138,
+      freqEnd: 54,
+      duration: 0.09,
+      gain: 0.26,
+      filterCutoff: 380,
+    });
+    // Pressurized container air release
+    this.triggerNoiseBurst({
+      duration: 0.26,
+      delay: 0.08,
+      gain: 0.16,
+      filterType: 'bandpass',
+      freqStart: 1350,
+      freqEnd: 480,
+      q: 0.75,
+      reverbSend: 0.35,
+    });
+    // Warm D-major low-mid brass/pad reveal chord (no shrill high pitch)
+    [
+      { f: 146.83, d: 0.16, dur: 0.58, g: 0.18 }, // D3
+      { f: 220.0, d: 0.2, dur: 0.56, g: 0.16 }, // A3
+      { f: 293.66, d: 0.25, dur: 0.62, g: 0.15 }, // D4
+      { f: 369.99, d: 0.31, dur: 0.68, g: 0.14 }, // F#4
+    ].forEach((n) => {
+      this.triggerTone({
+        type: 'sawtooth',
+        freqStart: n.f,
+        duration: n.dur,
+        delay: n.d,
+        gain: n.g,
+        attack: 0.04,
+        filterCutoff: 880,
+        reverbSend: 0.55,
+      });
+      this.triggerTone({
+        type: 'triangle',
+        freqStart: n.f * 0.5,
+        duration: n.dur,
+        delay: n.d,
+        gain: n.g * 0.7,
+        attack: 0.04,
+        filterCutoff: 620,
+        reverbSend: 0.45,
       });
     });
   }

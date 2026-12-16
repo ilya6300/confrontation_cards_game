@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   BattleFormat,
+  CampaignChapterId,
   CardDefinition,
   CardSide,
   GameMode,
@@ -19,19 +20,29 @@ import {
   CustomDecksMap,
   getRandomDeckCards,
   loadCustomDecks,
+  resetCustomDecks,
   resolveDeckCardsFromIds,
   saveCustomDecks,
 } from './data/decks';
-import { DEFAULT_GAME_BACKGROUND } from './data/backgrounds';
+import { getBattlefieldBackgroundBySide } from './data/backgrounds';
 import {
   CampaignDialogueLine,
   CampaignProgress,
   CampaignStageConfig,
+  DARK_FINALE_DIALOGUE,
+  DARK_PROLOGUE_DIALOGUE,
+  DARK_WORLD_FINALE_DIALOGUE,
+  DARK_WORLD_PROLOGUE_DIALOGUE,
   RESISTANCE_FINALE_DIALOGUE,
   RESISTANCE_PROLOGUE_DIALOGUE,
+  WORLD_FINALE_DIALOGUE,
+  WORLD_PROLOGUE_DIALOGUE,
+  buildMidBattleComicDialogue,
   getCampaignStage,
   getCampaignStagesBySide,
+  isWorldCampaignUnlocked,
   loadCampaignProgress,
+  resetAllCampaignProgress,
   resolveCampaignCards,
   saveCampaignProgress,
 } from './data/campaign';
@@ -43,6 +54,8 @@ import {
   matchesFilter,
   resolveEffectTargets,
   getAvailableSummonOptions,
+  getFatiguedCardStats,
+  updatePlayerFatigueAfterBattle,
 } from './engine/effectProcessor';
 import {
   selectBotDecision,
@@ -61,55 +74,118 @@ import {
   BattlefieldAmbientLayer,
   ActiveVfxData,
   EffectTheme,
+  ImpactTone,
+  VfxBox,
   VFX_THEME_PALETTE,
+  getImpactToneForCard,
   getVfxArchetypeForCard,
   isHeavyShakeCard,
 } from './components/BattleVfxLayer';
 import { BattleLog } from './components/BattleLog';
 import { MainMenu } from './components/MainMenu';
-import { CardsCatalog } from './components/CardsCatalog';
 import { DeckBuilder } from './components/DeckBuilder';
+import { EmulatorView } from './components/EmulatorView';
 import { CampaignFactionSelect } from './components/CampaignFactionSelect';
 import { CampaignMap } from './components/CampaignMap';
 import { CampaignCutsceneOverlay } from './components/CampaignCutsceneOverlay';
+import { TrainingSelectScreen } from './components/TrainingSelectScreen';
+import { TrainingMentorPanel } from './components/TrainingMentorPanel';
 import { RulesModal } from './components/RulesModal';
 import { GameOverModal } from './components/GameOverModal';
 import { PassDeviceScreen } from './components/PassDeviceScreen';
+import { CardEncyclopedia } from './components/CardEncyclopedia';
 import { CardSwapModal } from './components/SeerReplaceModal';
 import { DiscardViewerModal } from './components/DiscardViewerModal';
 import { CardInspectModal, CardInspectModalState } from './components/CardInspectModal';
 import { HandZone } from './components/HandZone';
+import { ResourcePreloaderScreen } from './components/ResourcePreloaderScreen';
+import { ProfileModal } from './components/ProfileModal';
+import { NicknameOnboardingModal } from './components/NicknameOnboardingModal';
+import { SupplyShopModal, ShopTabId } from './components/SupplyShopModal';
+import { RewardsHubModal } from './components/RewardsHubModal';
+import { LevelUpModal } from './components/LevelUpModal';
+import { PetSelectorModal } from './components/PetSelectorModal';
+import {
+  PetBattleCanvasVfx,
+  PetBattleCompanionButton,
+  usePetBattleController,
+} from './components/PetBattleVfxLayer';
+import { getArenaSkinById } from './data/cosmetics';
+import {
+  BattleEconomyRewardSummary,
+  CampaignCardGrantResult,
+  LevelUpRewardSummary,
+  applyCardUpgradeToDefinition,
+  applyPlayerCardUpgrades,
+  getCampaignUnlockCardForStage,
+  grantCampaignStageCard,
+  grantCommanderLevelRewards,
+  isCardUnlocked,
+  loadEconomyState,
+  recordBattleResult,
+  resetEconomyState,
+  useEconomy,
+} from './utils/economy';
+import {
+  getDynamicTrainingAdvice,
+  getTrainingCurriculum,
+  getTrainingRoundLesson,
+  getTrainingScriptedBotCards,
+  resolveTrainingCards,
+} from './data/training';
 import { GameButton } from './components/GameButton';
-import { AudioControlsButton } from './components/AudioControlsButton';
-import { FullscreenButton } from './components/FullscreenButton';
+import { SettingsButton, SettingsModal } from './components/SettingsModal';
 import { CornerRivets, LedCounter, RiftDivider } from './components/TacticalChrome';
 import { AmbientScene, sound } from './utils/sound';
 import { setupMobileAutoFullscreenOnTap } from './utils/fullscreen';
-import { voiceService } from './utils/voiceService';
+import { useGameSettings } from './utils/settings';
+import { preloadMatchCards } from './utils/imagePreloader';
 import {
-  preloadAllGameAssetsInBackground,
-  preloadMatchCards,
-} from './utils/imagePreloader';
+  UserProfile,
+  awardProfileXpDetailed,
+  hasStoredUserProfile,
+  loadUserProfile,
+  resetUserProfile,
+  saveUserProfile,
+} from './utils/profile';
 import {
   Swords,
   Play,
   RotateCcw,
-  BookOpen,
   FastForward,
   ScrollText,
   Flag,
   X,
   Gauge,
+  Lock,
+  Layers,
+  Globe,
 } from 'lucide-react';
+import { OnlineLobbyModal } from './components/OnlineLobbyModal';
+import {
+  getAuthToken,
+  initAutoSession,
+  logoutSessionOnServer,
+  resetAccountOnServerApi,
+  setOnAccountBundleUpdated,
+  type AccountBundleClient,
+} from './utils/apiClient';
+import {
+  mapOnlineRoomToPerspectiveState,
+  onlineClient,
+  type OnlinePendingChoice,
+  type OnlineRoomView,
+} from './utils/onlineClient';
 
 const LOCAL_STORAGE_KEY = 'card_game_state_save_v4';
-const MAX_BATTLE_ROUNDS = 10;
+const MAX_BATTLE_ROUNDS = 12;
 
 interface ActiveTurnAnimation {
   instanceId: string;
   mode: 'arc_attack' | 'center_cast';
   style: React.CSSProperties;
   effectTheme: EffectTheme;
+  impactTone: ImpactTone;
   impactTargetIds: string[];
   shieldTargetIds: string[];
   showImpactOverlay: boolean;
@@ -123,7 +199,6 @@ const CENTER_CAST_CARD_IDS = new Set([
   'old_wizard',
   'seer',
   'artillerist',
-  'hidden_virus',
   'progressive_science',
   'artillery',
   'abnormal_lightning',
@@ -145,7 +220,24 @@ const CENTER_CAST_CARD_IDS = new Set([
   'hypnosis',
   'great_terror',
   'flashbang',
+  'siege_drone',
+  'drop_beacon',
+  'magnetic_anomaly',
+  'orbital_laser',
+  'gravity_pulse',
+  'emp_storm',
+  'spatial_shift',
+  'quantum_constructor',
+  'cascade_breach',
+  'recovery_core',
+  'neuro_jammer',
 ]);
+
+const SIDE_NAMES: Record<CardSide, string> = {
+  resistance: 'Сопротивление',
+  dark_side: 'Тёмная сторона',
+  cyber_aliens: 'Киберпришельцы',
+};
 
 function getEffectThemeForCard(card: CardDefinition): EffectTheme {
   switch (card.id) {
@@ -153,6 +245,10 @@ function getEffectThemeForCard(card: CardDefinition): EffectTheme {
     case 'scientist':
     case 'progressive_science':
     case 'medic':
+    case 'recovery_core':
+    case 'quantum_constructor':
+    case 'drop_beacon':
+    case 'combat_drones':
       return 'emerald';
     case 'seer':
     case 'artillerist':
@@ -162,6 +258,13 @@ function getEffectThemeForCard(card: CardDefinition): EffectTheme {
     case 'natural_disaster':
     case 'prayer':
     case 'stone_golem':
+    case 'orbital_laser':
+    case 'siege_drone':
+    case 'orbital_knight':
+    case 'shuttle_dreadnought':
+    case 'plasma_turret':
+    case 'cyber_commander':
+    case 'giant_hunter':
       return 'fire';
     case 'evacuation':
     case 'abnormal_lightning':
@@ -171,8 +274,14 @@ function getEffectThemeForCard(card: CardDefinition): EffectTheme {
     case 'cold_calculation':
     case 'jammer':
     case 'flashbang':
+    case 'exo_squad':
+    case 'emp_storm':
+    case 'magnetic_anomaly':
+    case 'spatial_shift':
+    case 'neuro_jammer':
+    case 'stealth_probe':
+    case 'phase_scout':
       return 'sky';
-    case 'hidden_virus':
     case 'terrible_disease':
     case 'plague':
     case 'parasite':
@@ -185,6 +294,11 @@ function getEffectThemeForCard(card: CardDefinition): EffectTheme {
     case 'witch':
     case 'dark_veil':
     case 'hypnosis':
+    case 'astral_hunter':
+    case 'gravity_pulse':
+    case 'cascade_breach':
+    case 'synthetic_infiltrator':
+    case 'scanner_hunter':
       return 'arcane';
     case 'great_terror':
     default:
@@ -205,12 +319,27 @@ type ActiveCampaignCutscene =
       lines: CampaignDialogueLine[];
     }
   | {
+      kind: 'world_prologue';
+      lines: CampaignDialogueLine[];
+    }
+  | {
       kind: 'pre_battle';
       stage: CampaignStageConfig;
       lines: CampaignDialogueLine[];
     }
   | {
       kind: 'finale';
+      lines: CampaignDialogueLine[];
+    }
+  | {
+      kind: 'world_finale';
+      lines: CampaignDialogueLine[];
+    }
+  | {
+      kind: 'mid_battle_event';
+      stage: CampaignStageConfig;
+      title: string;
+      kicker: string;
       lines: CampaignDialogueLine[];
     };
 
@@ -224,20 +353,57 @@ function hydrateSavedState(saved: GameState): GameState {
         : fresh.armor;
     return savedArmor !== fresh.armor ? { ...fresh, armor: savedArmor } : { ...fresh };
   };
+
+  const normalizedCampaign = saved.campaign
+    ? {
+        ...saved.campaign,
+        chapterId: saved.campaign.chapterId ?? ('citadel' as CampaignChapterId),
+      }
+    : undefined;
+  const savedStage = normalizedCampaign
+    ? getCampaignStage(
+        normalizedCampaign.side,
+        normalizedCampaign.stageId,
+        normalizedCampaign.chapterId
+      )
+    : undefined;
+  const refreshedP1Hand = applyPlayerCardUpgrades(saved.player1.hand.map(refreshCard));
+  let hydratedP1Selected = saved.player1.selectedCardIds;
+  if (
+    saved.phase === 'p1_select' &&
+    savedStage?.mandatoryPlayerCardId &&
+    refreshedP1Hand.some((c) => c.id === savedStage.mandatoryPlayerCardId) &&
+    !hydratedP1Selected.includes(savedStage.mandatoryPlayerCardId)
+  ) {
+    hydratedP1Selected = [
+      savedStage.mandatoryPlayerCardId,
+      ...hydratedP1Selected,
+    ].slice(0, 3);
+  }
+
   return {
     ...saved,
+    campaign: normalizedCampaign,
+    training: saved.training,
     player1: {
       ...saved.player1,
-      hand: saved.player1.hand.map(refreshCard),
-      discard: saved.player1.discard.map(refreshCard),
+      hand: refreshedP1Hand,
+      discard: applyPlayerCardUpgrades(saved.player1.discard.map(refreshCard)),
+      selectedCardIds: hydratedP1Selected,
+      fatigueByCardId: saved.player1.fatigueByCardId ?? {},
     },
     player2: {
       ...saved.player2,
       hand: saved.player2.hand.map(refreshCard),
       discard: saved.player2.discard.map(refreshCard),
+      fatigueByCardId: saved.player2.fatigueByCardId ?? {},
     },
     activeBattleQueue: saved.activeBattleQueue.map((bc) => {
-      const refreshedCard = refreshCard(bc.card);
+      const baseRefreshed = refreshCard(bc.card);
+      const refreshedCard =
+        bc.owner === 'player1'
+          ? applyCardUpgradeToDefinition(baseRefreshed)
+          : baseRefreshed;
       const currentArmor =
         typeof bc.currentArmor === 'number'
           ? Math.min(refreshedCard.armor ?? 0, Math.max(0, bc.currentArmor))
@@ -249,10 +415,14 @@ function hydrateSavedState(saved: GameState): GameState {
         card: refreshedCard,
         currentArmor,
         currentDodge,
+        fatigueLevel: typeof bc.fatigueLevel === 'number' ? bc.fatigueLevel : 0,
       };
     }),
     battleFormat: saved.battleFormat ?? 'all_cards',
     botMemory: saved.botMemory ?? createInitialBotMemory(),
+    predeployedAllies: saved.predeployedAllies
+      ? applyPlayerCardUpgrades(saved.predeployedAllies.map(refreshCard))
+      : undefined,
   };
 }
 
@@ -267,14 +437,24 @@ function isActiveBattlePhase(phase: GamePhase): boolean {
   );
 }
 
-export default function App() {
+function GameApp() {
+  const [userProfile, setUserProfile] = useState<UserProfile>(() =>
+    loadUserProfile()
+  );
   const [customDecks, setCustomDecks] = useState<CustomDecksMap>(() =>
     loadCustomDecks()
   );
   const [deckBuilderInitialSide, setDeckBuilderInitialSide] =
     useState<CardSide>('resistance');
   const [gameState, setGameState] = useState<GameState>(() =>
-    createInitialGameState('bot', 'resistance', 'all_cards')
+    createInitialGameState(
+      'bot',
+      'resistance',
+      'dark_side',
+      'all_cards',
+      undefined,
+      userProfile.nickname
+    )
   );
 
   const [campaignProgress, setCampaignProgress] = useState<CampaignProgress>(() =>
@@ -282,13 +462,41 @@ export default function App() {
   );
   const [selectedCampaignSide, setSelectedCampaignSide] =
     useState<CardSide>('resistance');
+  const [selectedCampaignChapter, setSelectedCampaignChapter] =
+    useState<CampaignChapterId>('citadel');
   const [campaignCutscene, setCampaignCutscene] =
     useState<ActiveCampaignCutscene | null>(null);
   const [hasSavedSession, setHasSavedSession] = useState<boolean>(false);
   const [savedGameLabel, setSavedGameLabel] = useState<string | undefined>(
     undefined
   );
+  const { screenShake, mobileAutoFullscreen } = useGameSettings();
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(
+    () => !hasStoredUserProfile()
+  );
+  const economy = useEconomy();
+  const [lastCampaignCardGrant, setLastCampaignCardGrant] =
+    useState<CampaignCardGrantResult | null>(null);
+  const [lastBattleReward, setLastBattleReward] =
+    useState<BattleEconomyRewardSummary | null>(null);
+  const [rewardsHubOpen, setRewardsHubOpen] = useState<boolean>(false);
+  const [pendingLevelUpReward, setPendingLevelUpReward] =
+    useState<LevelUpRewardSummary | null>(null);
+  const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
+  const [shopModal, setShopModal] = useState<{
+    isOpen: boolean;
+    tab: ShopTabId;
+    petId?: string | null;
+  }>({ isOpen: false, tab: 'cards', petId: null });
+  const [isPetSelectorOpen, setIsPetSelectorOpen] = useState<boolean>(false);
+  const [petBounceActive, setPetBounceActive] = useState<boolean>(false);
+  const [petBurnActive, setPetBurnActive] = useState<boolean>(false);
+  const [petEnemyShakeActive, setPetEnemyShakeActive] = useState<boolean>(false);
+  const petBattle = usePetBattleController({
+    equippedPetId: economy.equippedPetId,
+  });
   const [isRulesOpen, setIsRulesOpen] = useState<boolean>(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [mobileLogOpen, setMobileLogOpen] = useState<boolean>(false);
   const [autoPlay, setAutoPlay] = useState<boolean>(false);
   const [battleSpeed, setBattleSpeed] = useState<1 | 2>(1);
@@ -305,6 +513,10 @@ export default function App() {
   const [activeAnimation, setActiveAnimation] = useState<ActiveTurnAnimation | null>(null);
   const [turnBanner, setTurnBanner] = useState<TurnBannerState | null>(null);
   const [inspectModal, setInspectModal] = useState<CardInspectModalState | null>(null);
+  const [dragDropStatus, setDragDropStatus] = useState<{
+    isOver: boolean;
+    card: CardDefinition | null;
+  }>({ isOver: false, card: null });
   const [discardModal, setDiscardModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -313,6 +525,28 @@ export default function App() {
     isOpen: false,
     title: '',
     cards: [],
+  });
+
+  const [authStatus, setAuthStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [onlineLobbyModal, setOnlineLobbyModal] = useState<{
+    isOpen: boolean;
+    initialFormat: BattleFormat;
+    initialSide: CardSide;
+  }>({ isOpen: false, initialFormat: 'custom_15', initialSide: 'resistance' });
+  const [onlineRoom, setOnlineRoom] = useState<OnlineRoomView | null>(null);
+  const [onlineSyncMeta, setOnlineSyncMeta] = useState<{
+    myLockedIn: boolean;
+    opponentLockedIn: boolean;
+    myNextRoundReady: boolean;
+    opponentNextRoundReady: boolean;
+    pendingChoice: OnlinePendingChoice | null;
+  }>({
+    myLockedIn: false,
+    opponentLockedIn: false,
+    myNextRoundReady: false,
+    opponentNextRoundReady: false,
+    pendingChoice: null,
   });
 
   const autoPlayTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -324,8 +558,20 @@ export default function App() {
   const flipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const calloutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const petBounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const petBurnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const petEnemyShakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAnnouncedTurnRef = useRef<string>('');
   const prevBattleLogLenRef = useRef<number>(gameState.battleLog.length);
+  const battleCardTypeStatsRef = useRef<{
+    creature: number;
+    magic: number;
+    virus: number;
+  }>({ creature: 0, magic: 0, virus: 0 });
+  const gameStateRef = useRef<GameState>(gameState);
+  gameStateRef.current = gameState;
+  const pendingChoiceModalOpenedRef = useRef<string | null>(null);
+  const returnToOnlineLobbyAfterDeckRef = useRef<boolean>(false);
 
   const clearAnimationTimers = () => {
     animTimersRef.current.forEach((t) => clearTimeout(t));
@@ -345,17 +591,27 @@ export default function App() {
   };
 
   useEffect(() => {
+    setOnAccountBundleUpdated((bundle) => {
+      setUserProfile(bundle.profile);
+      setCustomDecks(bundle.customDecks);
+      setCampaignProgress(bundle.campaignProgress);
+      setShowOnboarding(false);
+    });
     return () => {
+      setOnAccountBundleUpdated(null);
       clearAnimationTimers();
       if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
-      voiceService.stop();
+      if (petBounceTimerRef.current) clearTimeout(petBounceTimerRef.current);
+      if (petBurnTimerRef.current) clearTimeout(petBurnTimerRef.current);
+      if (petEnemyShakeTimerRef.current) clearTimeout(petEnemyShakeTimerRef.current);
     };
   }, []);
 
   // Automatically enter fullscreen & collapse address bar on mobile screen tap
   useEffect(() => {
+    if (!mobileAutoFullscreen) return;
     return setupMobileAutoFullscreenOnTap();
-  }, []);
+  }, [mobileAutoFullscreen]);
 
   // Resolve exact dodge / armor-break callouts & SFX when probabilistic dodge resolves in battle
   useEffect(() => {
@@ -378,9 +634,6 @@ export default function App() {
 
     const dodgeUpdates: Record<string, CombatCallout> = {};
     const stamp = Date.now();
-    let shouldPlayDodge = false;
-    let shouldPlayDestroyForDodger = false;
-    let shouldPlayArmorBreakForDodger = false;
 
     addedLogs.forEach((entry) => {
       if (!entry.targetCard) return;
@@ -393,21 +646,18 @@ export default function App() {
       if (!matched) return;
 
       if (entry.type === 'dodge') {
-        shouldPlayDodge = true;
         dodgeUpdates[matched.instanceId] = {
           key: `${matched.instanceId}-dodge-${stamp}`,
           text: 'УКЛОНЕНИЕ!',
           tone: 'shield',
         };
       } else if ((matched.card.dodge ?? 0) > 0 && entry.type === 'destroy') {
-        shouldPlayDestroyForDodger = true;
         dodgeUpdates[matched.instanceId] = {
           key: `${matched.instanceId}-hit-${stamp}`,
           text: 'УНИЧТОЖЕН',
           tone: 'danger',
         };
       } else if ((matched.card.dodge ?? 0) > 0 && entry.type === 'armor_break') {
-        shouldPlayArmorBreakForDodger = true;
         dodgeUpdates[matched.instanceId] = {
           key: `${matched.instanceId}-armor-${stamp}`,
           text: matched.currentArmor <= 0 ? 'БРОНЯ ПРОБИТА!' : 'БРОНЯ -1',
@@ -415,14 +665,6 @@ export default function App() {
         };
       }
     });
-
-    if (shouldPlayDodge) {
-      sound.playStatusEffect('dodge');
-    } else if (shouldPlayDestroyForDodger) {
-      sound.playStatusEffect('destroy');
-    } else if (shouldPlayArmorBreakForDodger) {
-      sound.playStatusEffect('armor_break');
-    }
 
     if (Object.keys(dodgeUpdates).length > 0) {
       const speedFactor = battleSpeed === 2 ? 0.55 : 1;
@@ -434,12 +676,7 @@ export default function App() {
     }
   }, [gameState.battleLog, gameState.phase, gameState.activeBattleQueue, battleSpeed]);
 
-  // Warm up and decode all card fronts, backs, and battle backgrounds in background
-  useEffect(() => {
-    preloadAllGameAssetsInBackground();
-  }, []);
-
-  // Immediately prioritize preloading & decoding cards in the active match (including opponent & hidden cards)
+  // Preload & decode active match cards (instant no-op when already warmed up on startup)
   useEffect(() => {
     if (!isActiveBattlePhase(gameState.phase)) return;
     preloadMatchCards([
@@ -464,8 +701,10 @@ export default function App() {
     } else if (
       gameState.phase === 'menu' ||
       gameState.phase === 'deck_builder' ||
-      gameState.phase === 'cards_catalog' ||
+      gameState.phase === 'encyclopedia' ||
+      gameState.phase === 'emulator' ||
       gameState.phase === 'campaign_select' ||
+      gameState.phase === 'training_select' ||
       gameState.phase === 'game_over'
     ) {
       targetScene = 'menu';
@@ -483,7 +722,11 @@ export default function App() {
       gameState.phase === 'battle_ended'
     ) {
       const stageMeta = gameState.campaign
-        ? getCampaignStage(gameState.campaign.side, gameState.campaign.stageId)
+        ? getCampaignStage(
+            gameState.campaign.side,
+            gameState.campaign.stageId,
+            gameState.campaign.chapterId ?? 'citadel'
+          )
         : undefined;
       const isBossStage =
         stageMeta?.milestoneTag === 'boss' || stageMeta?.milestoneTag === 'demon';
@@ -594,8 +837,12 @@ export default function App() {
         if (isActiveBattlePhase(parsed.phase)) {
           setHasSavedSession(true);
           setSavedGameLabel(
-            parsed.campaign
-              ? `Этап ${parsed.campaign.stageId}`
+            parsed.training
+              ? `Тренировка · ${SIDE_NAMES[parsed.training.side]}`
+              : parsed.campaign
+              ? parsed.campaign.chapterId === 'world'
+                ? `Мир · Этап ${parsed.campaign.stageId}`
+                : `Этап ${parsed.campaign.stageId}`
               : parsed.battleFormat === 'custom_15'
               ? 'Битва'
               : 'Куча-мала'
@@ -607,15 +854,22 @@ export default function App() {
     }
   }, []);
 
-  // Save active battle progress to localStorage whenever state updates
+  // Save active battle progress to localStorage whenever state updates (skip online matches)
   useEffect(() => {
     try {
+      if (gameState.mode === 'pvp_online') {
+        return;
+      }
       if (isActiveBattlePhase(gameState.phase)) {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(gameState));
         setHasSavedSession(true);
         setSavedGameLabel(
-          gameState.campaign
-            ? `Этап ${gameState.campaign.stageId}`
+          gameState.training
+            ? `Тренировка · ${SIDE_NAMES[gameState.training.side]}`
+            : gameState.campaign
+            ? gameState.campaign.chapterId === 'world'
+              ? `Мир · Этап ${gameState.campaign.stageId}`
+              : `Этап ${gameState.campaign.stageId}`
             : gameState.battleFormat === 'custom_15'
             ? 'Битва'
             : 'Куча-мала'
@@ -630,20 +884,35 @@ export default function App() {
     }
   }, [gameState]);
 
+  useEffect(() => {
+    setCustomDecks(loadCustomDecks());
+  }, [economy.unlockedCardIds]);
+
   function createInitialGameState(
     mode: GameMode,
     playerSide: CardSide,
+    enemySideChoice: CardSide | 'random' = playerSide === 'resistance'
+      ? 'dark_side'
+      : 'resistance',
     battleFormat: BattleFormat = 'all_cards',
-    decksOverride?: CustomDecksMap
+    decksOverride?: CustomDecksMap,
+    playerNickname?: string
   ): GameState {
-    const isP1Resistance = playerSide === 'resistance';
-    const p2Side: CardSide = isP1Resistance ? 'dark_side' : 'resistance';
+    const allSides: CardSide[] = ['resistance', 'dark_side', 'cyber_aliens'];
+    const isHiddenRandom = enemySideChoice === 'random' && mode === 'bot';
+    const p2Side: CardSide =
+      enemySideChoice === 'random'
+        ? allSides[Math.floor(Math.random() * allSides.length)]
+        : enemySideChoice;
     const activeDecks = decksOverride ?? customDecks;
+    const liveEconomy = loadEconomyState();
 
-    const p1Cards =
+    const p1Cards = applyPlayerCardUpgrades(
       battleFormat === 'custom_15'
         ? resolveDeckCardsFromIds(playerSide, activeDecks[playerSide])
-        : getCardsBySide(playerSide);
+        : getCardsBySide(playerSide).filter((c) => isCardUnlocked(liveEconomy, c.id)),
+      liveEconomy
+    );
 
     const p2Cards =
       battleFormat === 'custom_15'
@@ -652,31 +921,36 @@ export default function App() {
           : resolveDeckCardsFromIds(p2Side, activeDecks[p2Side])
         : getCardsBySide(p2Side);
 
+    const resolvedName =
+      playerNickname ??
+      (typeof userProfile !== 'undefined' ? userProfile.nickname : undefined) ??
+      'Командир';
+
     const player1: PlayerState = {
       id: 'player1',
-      name: isP1Resistance ? 'Игрок 1 (Сопротивление)' : 'Игрок 1 (Тёмная сторона)',
+      name: `${resolvedName} (${SIDE_NAMES[playerSide]})`,
       side: playerSide,
       isBot: false,
       hand: p1Cards,
       discard: [],
       selectedCardIds: [],
+      fatigueByCardId: {},
     };
 
     const player2: PlayerState = {
       id: 'player2',
       name:
         mode === 'bot'
-          ? isP1Resistance
-            ? 'Бот (Тёмная сторона)'
-            : 'Бот (Сопротивление)'
-          : isP1Resistance
-          ? 'Игрок 2 (Тёмная сторона)'
-          : 'Игрок 2 (Сопротивление)',
+          ? isHiddenRandom
+            ? 'Бот (Случайный враг)'
+            : `Бот (${SIDE_NAMES[p2Side]})`
+          : `Игрок 2 (${SIDE_NAMES[p2Side]})`,
       side: p2Side,
       isBot: mode === 'bot',
       hand: p2Cards,
       discard: [],
       selectedCardIds: [],
+      fatigueByCardId: {},
     };
 
     const startLabel =
@@ -685,6 +959,16 @@ export default function App() {
             mode === 'bot' ? ', у ИИ случайная колода' : ''
           }). Раунд 1. Цель — истощить руку соперника!`
         : `Режим «Куча-мала» (${p1Cards.length} на ${p2Cards.length}, все карты рас). Раунд 1. Цель — истощить руку соперника!`;
+
+    const initialLogs = [createLogEntry('info', startLabel)];
+    if (isHiddenRandom) {
+      initialLogs.push(
+        createLogEntry(
+          'info',
+          'Сторона противника скрыта до начала 1-го боя!'
+        )
+      );
+    }
 
     return {
       mode,
@@ -695,18 +979,27 @@ export default function App() {
       player2,
       activeBattleQueue: [],
       currentTurnIndex: 0,
-      battleLog: [createLogEntry('info', startLabel)],
+      battleLog: initialLogs,
       winner: null,
       historyRoundsCount: 0,
       botMemory: createInitialBotMemory(),
+      isEnemySideHidden: isHiddenRandom,
+      wasRandomEnemy: isHiddenRandom,
     };
   }
 
   function createCampaignGameState(stage: CampaignStageConfig): GameState {
     const isP1Resistance = stage.side === 'resistance';
     const p2Side: CardSide = isP1Resistance ? 'dark_side' : 'resistance';
-    const p1Cards = resolveCampaignCards(stage.playerCardIds);
+    const p1Cards = applyPlayerCardUpgrades(resolveCampaignCards(stage.playerCardIds));
     const p2Cards = resolveCampaignCards(stage.enemyCardIds);
+    const predeployedAllies = applyPlayerCardUpgrades(
+      resolveCampaignCards(stage.predeployedAllyCardIds ?? [])
+    );
+    const chapterId: CampaignChapterId = stage.chapterId ?? 'citadel';
+    const mandatoryCard = stage.mandatoryPlayerCardId
+      ? p1Cards.find((c) => c.id === stage.mandatoryPlayerCardId)
+      : undefined;
 
     const player1: PlayerState = {
       id: 'player1',
@@ -715,7 +1008,8 @@ export default function App() {
       isBot: false,
       hand: p1Cards,
       discard: [],
-      selectedCardIds: [],
+      selectedCardIds: mandatoryCard ? [mandatoryCard.id] : [],
+      fatigueByCardId: {},
     };
 
     const player2: PlayerState = {
@@ -726,6 +1020,62 @@ export default function App() {
       hand: p2Cards,
       discard: [],
       selectedCardIds: [],
+      fatigueByCardId: {},
+    };
+
+    const predeployedNames = predeployedAllies.map((c) => `«${c.name}»`).join(', ');
+    const introLog = mandatoryCard
+      ? `${chapterId === 'world' ? 'Карта мира' : 'Кампания'} · Этап ${stage.id}: «${stage.title}». Обязательный специалист «${mandatoryCard.name}» закреплён в 1-м слоте — берегите его!`
+      : predeployedAllies.length > 0
+      ? `${chapterId === 'world' ? 'Карта мира' : 'Кампания'} · Этап ${stage.id}: «${stage.title}». На столе уже выставлены союзники (${predeployedNames}) — добавьте карту из руки для синергии. Выжившие союзники остаются на столе и не уходят в руку!`
+      : `${chapterId === 'world' ? 'Карта мира' : 'Кампания'} · Этап ${stage.id}: «${stage.title}». Раунд 1. Цель — истощить руку соперника!`;
+
+    return {
+      mode: 'bot',
+      phase: 'p1_select',
+      roundNumber: 1,
+      player1,
+      player2,
+      activeBattleQueue: [],
+      currentTurnIndex: 0,
+      battleLog: [createLogEntry('info', introLog)],
+      winner: null,
+      historyRoundsCount: 0,
+      campaign: {
+        side: stage.side,
+        chapterId,
+        stageId: stage.id,
+      },
+      botMemory: createInitialBotMemory(),
+      predeployedAllies: predeployedAllies.length > 0 ? predeployedAllies : undefined,
+    };
+  }
+
+  function createTrainingGameState(side: CardSide): GameState {
+    const curriculum = getTrainingCurriculum(side);
+    const p1Cards = applyPlayerCardUpgrades(resolveTrainingCards(curriculum.playerCardIds));
+    const p2Cards = resolveTrainingCards(curriculum.enemyCardIds);
+
+    const player1: PlayerState = {
+      id: 'player1',
+      name: curriculum.factionName,
+      side: curriculum.side,
+      isBot: false,
+      hand: p1Cards,
+      discard: [],
+      selectedCardIds: [],
+      fatigueByCardId: {},
+    };
+
+    const player2: PlayerState = {
+      id: 'player2',
+      name: curriculum.enemyName,
+      side: curriculum.enemySide,
+      isBot: true,
+      hand: p2Cards,
+      discard: [],
+      selectedCardIds: [],
+      fatigueByCardId: {},
     };
 
     return {
@@ -739,27 +1089,100 @@ export default function App() {
       battleLog: [
         createLogEntry(
           'info',
-          `Кампания · Этап ${stage.id}: «${stage.title}». Раунд 1. Цель — истощить руку соперника!`
+          `Тренировочная база · ${curriculum.factionName}. Наставник: ${curriculum.mentorName}. Изучите связки и истощите руку учебного отряда соперника!`
         ),
       ],
       winner: null,
       historyRoundsCount: 0,
-      campaign: {
-        side: stage.side,
-        stageId: stage.id,
+      training: {
+        side,
+        introCompleted: false,
+        introStep: 0,
       },
       botMemory: createInitialBotMemory(),
     };
   }
 
+  const getActiveCampaignStage = (
+    state: GameState = gameState
+  ): CampaignStageConfig | undefined =>
+    state.campaign
+      ? getCampaignStage(
+          state.campaign.side,
+          state.campaign.stageId,
+          state.campaign.chapterId ?? 'citadel'
+        )
+      : undefined;
+
+  const getLostMandatorySpecialistName = (state: GameState): string | null => {
+    const stage = getActiveCampaignStage(state);
+    const mandatoryId = stage?.mandatoryPlayerCardId;
+    if (!mandatoryId) return null;
+    const inDiscard = state.player1.discard.find((c) => c.id === mandatoryId);
+    if (inDiscard) return inDiscard.name;
+    const destroyedOnField = state.activeBattleQueue.find(
+      (c) =>
+        c.owner === 'player1' && c.card.id === mandatoryId && c.isDestroyed
+    );
+    if (destroyedOnField) return destroyedOnField.card.name;
+    return null;
+  };
+
+  const triggerPetCardBounce = () => {
+    if (petBounceTimerRef.current) {
+      clearTimeout(petBounceTimerRef.current);
+    }
+    setPetBounceActive(true);
+    petBounceTimerRef.current = setTimeout(() => {
+      setPetBounceActive(false);
+    }, 1150);
+  };
+
+  const triggerPetEnemyBurn = () => {
+    if (petBurnTimerRef.current) {
+      clearTimeout(petBurnTimerRef.current);
+    }
+    setPetBurnActive(true);
+    petBurnTimerRef.current = setTimeout(() => {
+      setPetBurnActive(false);
+    }, 2650);
+  };
+
+  const triggerPetEnemyShake = () => {
+    if (petEnemyShakeTimerRef.current) {
+      clearTimeout(petEnemyShakeTimerRef.current);
+    }
+    setPetEnemyShakeActive(true);
+    petEnemyShakeTimerRef.current = setTimeout(() => {
+      setPetEnemyShakeActive(false);
+    }, 480);
+  };
+
   const resetBattleTransientUi = () => {
     clearAnimationTimers();
+    if (petBounceTimerRef.current) {
+      clearTimeout(petBounceTimerRef.current);
+      petBounceTimerRef.current = null;
+    }
+    if (petBurnTimerRef.current) {
+      clearTimeout(petBurnTimerRef.current);
+      petBurnTimerRef.current = null;
+    }
+    if (petEnemyShakeTimerRef.current) {
+      clearTimeout(petEnemyShakeTimerRef.current);
+      petEnemyShakeTimerRef.current = null;
+    }
+    setPetBounceActive(false);
+    setPetBurnActive(false);
+    setPetEnemyShakeActive(false);
+    petBattle.clearActiveEffect();
     setActiveAnimation(null);
     setActiveVfx(null);
     setBattlefieldShaking(false);
     setCardCallouts({});
     setIsFlippingReveal(false);
     setInspectModal(null);
+    setDragDropStatus({ isOver: false, card: null });
     lastAnnouncedTurnRef.current = '';
     setTurnBanner(null);
     setMobileLogOpen(false);
@@ -770,19 +1193,26 @@ export default function App() {
     setColdCalcModalOpen(false);
     setConjurerModalOpen(false);
     setSurrenderModalOpen(false);
+    setLastCampaignCardGrant(null);
+    setLastBattleReward(null);
   };
 
   const handleStartNewGame = (
     mode: GameMode,
     playerSide: CardSide,
+    enemySideChoice: CardSide | 'random' = playerSide === 'resistance'
+      ? 'dark_side'
+      : 'resistance',
     battleFormat: BattleFormat = 'custom_15',
     decksOverride?: CustomDecksMap
   ) => {
     sound.playSelect();
     resetBattleTransientUi();
+    battleCardTypeStatsRef.current = { creature: 0, magic: 0, virus: 0 };
     const freshState = createInitialGameState(
       mode,
       playerSide,
+      enemySideChoice,
       battleFormat,
       decksOverride
     );
@@ -793,14 +1223,17 @@ export default function App() {
   const handleStartCampaignStage = (stage: CampaignStageConfig) => {
     sound.playSelect();
     resetBattleTransientUi();
+    battleCardTypeStatsRef.current = { creature: 0, magic: 0, virus: 0 };
     setCampaignCutscene(null);
     setSelectedCampaignSide(stage.side);
+    setSelectedCampaignChapter(stage.chapterId ?? 'citadel');
     setGameState(createCampaignGameState(stage));
   };
 
   const handleRequestCampaignStage = (stage: CampaignStageConfig) => {
     sound.playSelect();
     setSelectedCampaignSide(stage.side);
+    setSelectedCampaignChapter(stage.chapterId ?? 'citadel');
     if (stage.preBattleDialogue && stage.preBattleDialogue.length > 0) {
       setCampaignCutscene({
         kind: 'pre_battle',
@@ -814,22 +1247,55 @@ export default function App() {
 
   const handleOpenPrologueCutscene = () => {
     sound.playSelect();
-    setCampaignCutscene({
-      kind: 'prologue',
-      lines: RESISTANCE_PROLOGUE_DIALOGUE,
-    });
+    const isDarkSide = selectedCampaignSide === 'dark_side';
+    if (selectedCampaignChapter === 'world') {
+      setCampaignCutscene({
+        kind: 'world_prologue',
+        lines: isDarkSide ? DARK_WORLD_PROLOGUE_DIALOGUE : WORLD_PROLOGUE_DIALOGUE,
+      });
+    } else {
+      setCampaignCutscene({
+        kind: 'prologue',
+        lines: isDarkSide ? DARK_PROLOGUE_DIALOGUE : RESISTANCE_PROLOGUE_DIALOGUE,
+      });
+    }
   };
 
   const handleOpenFinaleCutscene = () => {
     sound.playSelect();
-    setCampaignCutscene({
-      kind: 'finale',
-      lines: RESISTANCE_FINALE_DIALOGUE,
-    });
+    const activeSide =
+      gameState.phase === 'campaign_map'
+        ? selectedCampaignSide
+        : gameState.campaign?.side ?? selectedCampaignSide;
+    const activeChapter =
+      gameState.phase === 'campaign_map'
+        ? selectedCampaignChapter
+        : gameState.campaign?.chapterId ?? selectedCampaignChapter;
+    const isDarkSide = activeSide === 'dark_side';
+    if (activeChapter === 'world') {
+      setCampaignCutscene({
+        kind: 'world_finale',
+        lines: isDarkSide ? DARK_WORLD_FINALE_DIALOGUE : WORLD_FINALE_DIALOGUE,
+      });
+    } else {
+      setCampaignCutscene({
+        kind: 'finale',
+        lines: isDarkSide ? DARK_FINALE_DIALOGUE : RESISTANCE_FINALE_DIALOGUE,
+      });
+    }
   };
 
   const markPrologueSeen = () => {
     setCampaignProgress((prev) => {
+      if (selectedCampaignSide === 'dark_side') {
+        if (prev.hasSeenDarkPrologue) return prev;
+        const updated: CampaignProgress = {
+          ...prev,
+          hasSeenDarkPrologue: true,
+        };
+        saveCampaignProgress(updated);
+        return updated;
+      }
       if (prev.hasSeenResistancePrologue) return prev;
       const updated: CampaignProgress = {
         ...prev,
@@ -837,6 +1303,88 @@ export default function App() {
       };
       saveCampaignProgress(updated);
       return updated;
+    });
+  };
+
+  const markWorldPrologueSeen = () => {
+    setCampaignProgress((prev) => {
+      if (selectedCampaignSide === 'dark_side') {
+        if (prev.hasSeenDarkWorldPrologue) return prev;
+        const updated: CampaignProgress = {
+          ...prev,
+          hasSeenDarkWorldPrologue: true,
+        };
+        saveCampaignProgress(updated);
+        return updated;
+      }
+      if (prev.hasSeenWorldPrologue) return prev;
+      const updated: CampaignProgress = {
+        ...prev,
+        hasSeenWorldPrologue: true,
+      };
+      saveCampaignProgress(updated);
+      return updated;
+    });
+  };
+
+  const handleSelectCampaignChapter = (chapterId: CampaignChapterId) => {
+    sound.playSelect();
+    setSelectedCampaignChapter(chapterId);
+    const hasSeenWorld =
+      selectedCampaignSide === 'dark_side'
+        ? campaignProgress.hasSeenDarkWorldPrologue
+        : campaignProgress.hasSeenWorldPrologue;
+    if (
+      chapterId === 'world' &&
+      isWorldCampaignUnlocked(campaignProgress, selectedCampaignSide) &&
+      !hasSeenWorld
+    ) {
+      setCampaignCutscene({
+        kind: 'world_prologue',
+        lines:
+          selectedCampaignSide === 'dark_side'
+            ? DARK_WORLD_PROLOGUE_DIALOGUE
+            : WORLD_PROLOGUE_DIALOGUE,
+      });
+    }
+  };
+
+  const handleResetAllCampaigns = () => {
+    sound.playSelect();
+    resetBattleTransientUi();
+    const activeSide = selectedCampaignSide;
+    const freshProgress = resetAllCampaignProgress();
+    setCampaignProgress(freshProgress);
+    setSelectedCampaignSide(activeSide);
+    setSelectedCampaignChapter('citadel');
+    try {
+      const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (saved) {
+        const parsed: GameState = JSON.parse(saved);
+        if (parsed.campaign) {
+          localStorage.removeItem(LOCAL_STORAGE_KEY);
+          setHasSavedSession(false);
+          setSavedGameLabel(undefined);
+        }
+      }
+    } catch {
+      // ignore
+    }
+    setGameState({
+      ...createInitialGameState(
+        'bot',
+        activeSide,
+        activeSide === 'resistance' ? 'dark_side' : 'resistance',
+        'all_cards'
+      ),
+      phase: 'campaign_map',
+    });
+    setCampaignCutscene({
+      kind: 'prologue',
+      lines:
+        activeSide === 'dark_side'
+          ? DARK_PROLOGUE_DIALOGUE
+          : RESISTANCE_PROLOGUE_DIALOGUE,
     });
   };
 
@@ -850,14 +1398,227 @@ export default function App() {
     }));
   };
 
-  const handleOpenCardsCatalog = () => {
+  const handleOpenTraining = () => {
     sound.playSelect();
     resetBattleTransientUi();
     setCampaignCutscene(null);
     setGameState((prev) => ({
       ...prev,
-      phase: 'cards_catalog',
+      phase: 'training_select',
     }));
+  };
+
+  const handleOpenEncyclopedia = () => {
+    sound.playSelect();
+    resetBattleTransientUi();
+    setCampaignCutscene(null);
+    setGameState((prev) => ({
+      ...prev,
+      phase: 'encyclopedia',
+    }));
+  };
+
+  const handleStartTraining = (side: CardSide) => {
+    sound.playSelect();
+    resetBattleTransientUi();
+    battleCardTypeStatsRef.current = { creature: 0, magic: 0, virus: 0 };
+    setCampaignCutscene(null);
+    setGameState(createTrainingGameState(side));
+  };
+
+  const handleTrainingIntroStep = (nextStep: number) => {
+    setGameState((prev) => {
+      if (!prev.training) return prev;
+      return {
+        ...prev,
+        training: {
+          ...prev.training,
+          introStep: nextStep,
+        },
+      };
+    });
+  };
+
+  const handleTrainingCompleteIntro = () => {
+    setGameState((prev) => {
+      if (!prev.training) return prev;
+      return {
+        ...prev,
+        training: {
+          ...prev.training,
+          introCompleted: true,
+        },
+      };
+    });
+  };
+
+  const handleStageRecommendedCombo = (cardIds: string[]) => {
+    setGameState((prev) => {
+      if (prev.phase !== 'p1_select') return prev;
+      const handIdSet = new Set(prev.player1.hand.map((c) => c.id));
+      const validIds = cardIds
+        .filter((id) => handIdSet.has(id))
+        .slice(0, 3);
+      return {
+        ...prev,
+        training: prev.training
+          ? { ...prev.training, introCompleted: true }
+          : prev.training,
+        player1: {
+          ...prev.player1,
+          selectedCardIds: validIds,
+        },
+      };
+    });
+  };
+
+  const handleOpenEmulator = () => {
+    sound.playSelect();
+    resetBattleTransientUi();
+    setCampaignCutscene(null);
+    setIsSettingsOpen(false);
+    setGameState((prev) => ({
+      ...prev,
+      phase: 'emulator',
+    }));
+  };
+
+  const handleSaveUserProfile = (updated: UserProfile) => {
+    const saved = saveUserProfile(updated);
+    setUserProfile(saved);
+  };
+
+  const handleResetAllProgress = () => {
+    resetBattleTransientUi();
+    setCampaignCutscene(null);
+    setShopModal((prev) => ({ ...prev, isOpen: false, petId: null }));
+    setRewardsHubOpen(false);
+    setPendingLevelUpReward(null);
+    battleCardTypeStatsRef.current = { creature: 0, magic: 0, virus: 0 };
+    setIsPetSelectorOpen(false);
+    setIsProfileOpen(false);
+    try {
+      localStorage.removeItem(LOCAL_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setHasSavedSession(false);
+    setSavedGameLabel(undefined);
+
+    if (getAuthToken()) {
+      void resetAccountOnServerApi().then((bundle) => {
+        if (!bundle) return;
+        setUserProfile(bundle.profile);
+        setCustomDecks(bundle.customDecks);
+        setCampaignProgress(bundle.campaignProgress);
+        setSelectedCampaignSide('resistance');
+        setSelectedCampaignChapter('citadel');
+        setGameState(
+          createInitialGameState(
+            'bot',
+            'resistance',
+            'dark_side',
+            'all_cards',
+            bundle.customDecks,
+            bundle.profile.nickname
+          )
+        );
+      });
+      return;
+    }
+
+    const freshProfile = resetUserProfile();
+    setUserProfile(freshProfile);
+    resetEconomyState();
+    const freshDecks = resetCustomDecks();
+    setCustomDecks(freshDecks);
+    const freshProgress = resetAllCampaignProgress();
+    setCampaignProgress(freshProgress);
+    setSelectedCampaignSide('resistance');
+    setSelectedCampaignChapter('citadel');
+    setGameState(
+      createInitialGameState(
+        'bot',
+        'resistance',
+        'dark_side',
+        'all_cards',
+        freshDecks,
+        freshProfile.nickname
+      )
+    );
+  };
+
+  const handleAuthenticated = (bundle: AccountBundleClient) => {
+    setShowOnboarding(false);
+    setUserProfile(bundle.profile);
+    setCustomDecks(bundle.customDecks);
+    setCampaignProgress(bundle.campaignProgress);
+    setSelectedCampaignSide('resistance');
+    setSelectedCampaignChapter('citadel');
+    setAuthError(null);
+    setAuthStatus('ready');
+    setGameState(
+      createInitialGameState(
+        'bot',
+        'resistance',
+        'dark_side',
+        'all_cards',
+        bundle.customDecks,
+        bundle.profile.nickname
+      )
+    );
+    onlineClient.connect();
+  };
+
+  const bootstrapAutoAuth = async () => {
+    setAuthError(null);
+    try {
+      const bundle = await initAutoSession();
+      handleAuthenticated(bundle);
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : 'Не удалось подключиться к серверу игры'
+      );
+      setAuthStatus('error');
+    }
+  };
+
+  useEffect(() => {
+    void bootstrapAutoAuth();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleLogout = async () => {
+    sound.playUiClick();
+    onlineClient.disconnect();
+    await logoutSessionOnServer();
+    resetBattleTransientUi();
+    setOnlineRoom(null);
+    setOnlineLobbyModal((prev) => ({ ...prev, isOpen: false }));
+    setIsProfileOpen(false);
+    setAuthStatus('loading');
+    setGameState(createInitialGameState('bot', 'resistance', 'dark_side', 'all_cards'));
+    await bootstrapAutoAuth();
+  };
+
+  const handleCompleteOnboarding = (created: UserProfile) => {
+    const saved = saveUserProfile(created);
+    setUserProfile(saved);
+    setShowOnboarding(false);
+  };
+
+  const grantProfileXp = (amount: number) => {
+    const detailed = awardProfileXpDetailed(userProfile, amount);
+    setUserProfile(detailed.profile);
+    if (detailed.gainedLevels.length > 0) {
+      const lvlReward = grantCommanderLevelRewards(
+        detailed.previousLevel,
+        detailed.gainedLevels
+      );
+      if (lvlReward) {
+        setPendingLevelUpReward(lvlReward);
+      }
+    }
   };
 
   const handleOpenDeckBuilder = (initialSide: CardSide = 'resistance') => {
@@ -877,18 +1638,25 @@ export default function App() {
   };
 
   const handleSelectCampaignFaction = (side: CardSide) => {
-    if (side !== 'resistance') return;
     sound.playSelect();
     resetBattleTransientUi();
     setSelectedCampaignSide(side);
+    setSelectedCampaignChapter('citadel');
     setGameState((prev) => ({
       ...prev,
       phase: 'campaign_map',
     }));
-    if (!campaignProgress.hasSeenResistancePrologue) {
+    const hasSeenPrologue =
+      side === 'dark_side'
+        ? campaignProgress.hasSeenDarkPrologue
+        : campaignProgress.hasSeenResistancePrologue;
+    if (!hasSeenPrologue) {
       setCampaignCutscene({
         kind: 'prologue',
-        lines: RESISTANCE_PROLOGUE_DIALOGUE,
+        lines:
+          side === 'dark_side'
+            ? DARK_PROLOGUE_DIALOGUE
+            : RESISTANCE_PROLOGUE_DIALOGUE,
       });
     }
   };
@@ -899,6 +1667,7 @@ export default function App() {
     setCampaignCutscene(null);
     if (gameState.campaign) {
       setSelectedCampaignSide(gameState.campaign.side);
+      setSelectedCampaignChapter(gameState.campaign.chapterId ?? 'citadel');
     }
     setGameState((prev) => ({
       ...prev,
@@ -914,7 +1683,12 @@ export default function App() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (isActiveBattlePhase(parsed.phase)) {
-          setGameState(hydrateSavedState(parsed));
+          const hydrated = hydrateSavedState(parsed);
+          if (hydrated.campaign) {
+            setSelectedCampaignSide(hydrated.campaign.side);
+            setSelectedCampaignChapter(hydrated.campaign.chapterId ?? 'citadel');
+          }
+          setGameState(hydrated);
         }
       }
     } catch {
@@ -925,18 +1699,65 @@ export default function App() {
   const handleQuitToMenu = () => {
     sound.playSelect();
     resetBattleTransientUi();
+    if (gameState.mode === 'pvp_online') {
+      onlineClient.leaveRoom();
+      setOnlineSyncMeta({
+        myLockedIn: false,
+        opponentLockedIn: false,
+        myNextRoundReady: false,
+        opponentNextRoundReady: false,
+        pendingChoice: null,
+      });
+    }
+    const shouldReopenLobby =
+      gameState.phase === 'deck_builder' && returnToOnlineLobbyAfterDeckRef.current;
+    returnToOnlineLobbyAfterDeckRef.current = false;
     setGameState((prev) => ({
       ...prev,
       phase: 'menu',
     }));
+    if (shouldReopenLobby) {
+      setOnlineLobbyModal((prev) => ({ ...prev, isOpen: true }));
+    }
   };
 
   // Card selection in hand
   const toggleCardSelect = (playerId: 'player1' | 'player2', cardId: string) => {
+    if (gameState.mode === 'pvp_online' && onlineSyncMeta.myLockedIn) {
+      return;
+    }
     const currentPlayer =
       playerId === 'player1' ? gameState.player1 : gameState.player2;
     const alreadySelected = currentPlayer.selectedCardIds.includes(cardId);
-    const maxSelectableNow = Math.min(3, currentPlayer.hand.length);
+    const activeStage = getActiveCampaignStage();
+    const isLockedMandatory =
+      playerId === 'player1' &&
+      activeStage?.mandatoryPlayerCardId === cardId &&
+      alreadySelected;
+
+    const activeTrainingLesson =
+      playerId === 'player1' && gameState.training
+        ? getTrainingRoundLesson(gameState.training.side, gameState.roundNumber)
+        : undefined;
+    const trainingAllowedIds = activeTrainingLesson
+      ? activeTrainingLesson.recommendedPlayerCardIds.filter((id) =>
+          currentPlayer.hand.some((c) => c.id === id)
+        )
+      : [];
+    const isLockedOutByTraining =
+      trainingAllowedIds.length > 0 && !trainingAllowedIds.includes(cardId);
+
+    if (isLockedMandatory || isLockedOutByTraining) {
+      sound.playUiClick();
+      return;
+    }
+
+    const p1PredeployedNow =
+      playerId === 'player1' ? gameState.predeployedAllies?.length ?? 0 : 0;
+    const maxSelectableNow = Math.min(
+      Math.max(0, 3 - p1PredeployedNow),
+      currentPlayer.hand.length
+    );
 
     if (alreadySelected) {
       sound.playCardUnstage();
@@ -947,14 +1768,43 @@ export default function App() {
     }
 
     setGameState((prev) => {
+      const stageForPrev = getActiveCampaignStage(prev);
       const player = playerId === 'player1' ? prev.player1 : prev.player2;
       const isSelected = player.selectedCardIds.includes(cardId);
+
+      if (
+        playerId === 'player1' &&
+        stageForPrev?.mandatoryPlayerCardId === cardId &&
+        isSelected
+      ) {
+        return prev;
+      }
+
+      if (playerId === 'player1' && prev.training) {
+        const lessonForPrev = getTrainingRoundLesson(
+          prev.training.side,
+          prev.roundNumber
+        );
+        const allowedForPrev = lessonForPrev
+          ? lessonForPrev.recommendedPlayerCardIds.filter((id) =>
+              player.hand.some((c) => c.id === id)
+            )
+          : [];
+        if (allowedForPrev.length > 0 && !allowedForPrev.includes(cardId)) {
+          return prev;
+        }
+      }
 
       let nextSelected: string[];
       if (isSelected) {
         nextSelected = player.selectedCardIds.filter((id) => id !== cardId);
       } else {
-        const maxSelectable = Math.min(3, player.hand.length);
+        const predeployedCount =
+          playerId === 'player1' ? prev.predeployedAllies?.length ?? 0 : 0;
+        const maxSelectable = Math.min(
+          Math.max(0, 3 - predeployedCount),
+          player.hand.length
+        );
         if (player.selectedCardIds.length >= maxSelectable) {
           // Replace or ignore if already reached limit
           return prev;
@@ -977,13 +1827,37 @@ export default function App() {
   const openHandCardInspect = (
     playerId: 'player1' | 'player2',
     card: CardDefinition,
-    canSelect: boolean
+    canSelect: boolean,
+    ignoreFatigue = false,
+    trainingLockNote?: string
   ) => {
     sound.playSelect();
+    const rawFatigue = ignoreFatigue
+      ? 0
+      : (playerId === 'player1'
+          ? gameState.player1.fatigueByCardId
+          : gameState.player2.fatigueByCardId)?.[card.id] ?? 0;
+    const stats =
+      rawFatigue > 0 && !card.isSingleUse
+        ? getFatiguedCardStats(card, rawFatigue)
+        : null;
     setInspectModal({
       card,
       mode: canSelect ? 'hand_select' : 'inspect',
       ownerId: playerId,
+      trainingLockNote,
+      battleStatus: stats
+        ? {
+            currentRank: stats.rank,
+            currentInitiative: stats.initiative,
+            currentDodge: (card.dodge ?? 0) > 0 ? stats.dodge : undefined,
+            fatigueLevel: stats.fatigueLevel,
+            isDestroyed: false,
+            isDisabled: false,
+            isCancelled: false,
+            protectedAgainst: [],
+          }
+        : undefined,
     });
   };
 
@@ -992,12 +1866,14 @@ export default function App() {
     setInspectModal({
       card: bCard.card,
       mode: 'inspect',
+      ownerId: bCard.owner,
       ownerLabel,
       battleStatus: {
         currentRank: bCard.currentRank,
         currentInitiative: bCard.currentInitiative,
         currentArmor: bCard.currentArmor,
         currentDodge: bCard.currentDodge,
+        fatigueLevel: bCard.fatigueLevel,
         isDestroyed: bCard.isDestroyed,
         isDisabled: bCard.isDisabled,
         isCancelled: bCard.isCancelled,
@@ -1021,14 +1897,35 @@ export default function App() {
   const handleP1Confirm = () => {
     sound.playSelect();
     setInspectModal(null);
+
+    if (gameState.mode === 'pvp_online') {
+      const selected = [...gameState.player1.selectedCardIds];
+      setOnlineSyncMeta((prev) => ({ ...prev, myLockedIn: true }));
+      onlineClient.lockSelection(selected);
+      return;
+    }
+
     setGameState((prev) => {
       if (prev.mode === 'bot') {
         const campaignStage = prev.campaign
-          ? getCampaignStage(prev.campaign.side, prev.campaign.stageId)
+          ? getCampaignStage(
+              prev.campaign.side,
+              prev.campaign.stageId,
+              prev.campaign.chapterId ?? 'citadel'
+            )
           : undefined;
-        // Check if current campaign stage has a scripted Round 1 opening combo
+        // Check if current campaign stage or training round has a scripted opening/round combo
+        const trainingForcedIds = prev.training
+          ? getTrainingScriptedBotCards(
+              prev.training.side,
+              prev.roundNumber,
+              prev.player2.hand
+            )
+          : undefined;
         const forcedBotCardIds =
-          prev.roundNumber === 1 ? campaignStage?.firstRoundBotCardIds : undefined;
+          trainingForcedIds ??
+          campaignStage?.scriptedBotRounds?.[prev.roundNumber] ??
+          (prev.roundNumber === 1 ? campaignStage?.firstRoundBotCardIds : undefined);
         // Bot selects cards using faction schemes, lookahead simulation & anti-repetition memory
         const botDecision = selectBotDecision(prev.player2, prev.player1, {
           roundNumber: prev.roundNumber,
@@ -1096,6 +1993,14 @@ export default function App() {
         setIsFlippingReveal(false);
       }, 760);
     }
+    const stagedP1Cards = gameState.player1.selectedCardIds
+      .map((id) => gameState.player1.hand.find((c) => c.id === id))
+      .filter((c): c is CardDefinition => Boolean(c));
+    for (const c of stagedP1Cards) {
+      if (c.type === 'creature') battleCardTypeStatsRef.current.creature += 1;
+      else if (c.type === 'magic') battleCardTypeStatsRef.current.magic += 1;
+      else if (c.type === 'virus') battleCardTypeStatsRef.current.virus += 1;
+    }
     setGameState((prev) => {
       // Find cards by selected IDs
       const p1Cards = prev.player1.selectedCardIds
@@ -1114,7 +2019,13 @@ export default function App() {
         (c) => !prev.player2.selectedCardIds.includes(c.id)
       );
 
-      const queue = initializeBattleQueue(p1Cards, p2Cards);
+      const queue = initializeBattleQueue(
+        p1Cards,
+        p2Cards,
+        prev.predeployedAllies ?? [],
+        prev.player1.fatigueByCardId ?? {},
+        prev.player2.fatigueByCardId ?? {}
+      );
       const nextBotMemory =
         prev.mode === 'bot'
           ? recordEnemyPlayedCards(
@@ -1123,15 +2034,30 @@ export default function App() {
             )
           : prev.botMemory;
 
+      const wasEnemySideHidden = Boolean(prev.isEnemySideHidden);
+      const revealedEnemyName = wasEnemySideHidden
+        ? `Бот (${SIDE_NAMES[prev.player2.side]})`
+        : prev.player2.name;
+      const revealLogs = wasEnemySideHidden
+        ? [
+            createLogEntry(
+              'reveal',
+              `Противник раскрывает расу: ${SIDE_NAMES[prev.player2.side]}!`
+            ),
+          ]
+        : [];
+
       return {
         ...prev,
         phase: 'battle_resolving',
+        isEnemySideHidden: false,
         player1: {
           ...prev.player1,
           hand: newP1Hand,
         },
         player2: {
           ...prev.player2,
+          name: revealedEnemyName,
           hand: newP2Hand,
         },
         botMemory: nextBotMemory,
@@ -1139,6 +2065,7 @@ export default function App() {
         currentTurnIndex: 0,
         battleLog: [
           ...prev.battleLog,
+          ...revealLogs,
           createLogEntry(
             'info',
             `--- БОЙ #${prev.roundNumber} НАЧАЛСЯ: Открыто карт: ${queue.length}. Сортировка по инициативе ⚡ ---`
@@ -1150,6 +2077,171 @@ export default function App() {
 
   const isNonActingCard = (c: BattleCard | undefined): boolean =>
     Boolean(c && (c.isDestroyed || c.isDisabled || c.isCancelled || c.isEvacuated));
+
+  const isOneSideDefeatedOnField = (queue: BattleCard[]): boolean => {
+    if (queue.length === 0) return false;
+    const p1HasLive = queue.some(
+      (c) => c.owner === 'player1' && !c.isDestroyed && !c.isEvacuated
+    );
+    const p2HasLive = queue.some(
+      (c) => c.owner === 'player2' && !c.isDestroyed && !c.isEvacuated
+    );
+    return !p1HasLive || !p2HasLive;
+  };
+
+  const needsHumanInteractiveModal = (
+    actor: BattleCard,
+    queue: BattleCard[],
+    p1State: PlayerState,
+    p2State: PlayerState
+  ): boolean => {
+    if (actor.isDestroyed || actor.isDisabled || actor.isCancelled || actor.isEvacuated) {
+      return false;
+    }
+    const ownerState = actor.owner === 'player1' ? p1State : p2State;
+    if (ownerState.isBot) return false;
+
+    if (actor.card.id === 'old_wizard') {
+      return ownerState.hand.some((c) => c.type === 'magic');
+    }
+    if (actor.card.id === 'necromancer') {
+      return ownerState.discard.some(
+        (c) => c.type === 'creature' && c.rank <= 6 && c.id !== 'necromancer'
+      );
+    }
+    if (actor.card.id === 'evacuation') {
+      return queue.some(
+        (c) =>
+          c.owner === actor.owner &&
+          !c.isDestroyed &&
+          !c.isEvacuated &&
+          c.instanceId !== actor.instanceId &&
+          c.card.type === 'creature'
+      );
+    }
+    if (actor.card.id === 'cold_calculation' || actor.card.id === 'spatial_shift') {
+      return ownerState.hand.some((c) => c.type === 'creature');
+    }
+    if (actor.card.id === 'conjurer' || actor.card.id === 'quantum_constructor') {
+      const summonIds =
+        actor.card.id === 'quantum_constructor'
+          ? ['sapper_drone', 'stealth_probe']
+          : ['imp', 'evil_spirit'];
+      return (
+        getAvailableSummonOptions(
+          summonIds,
+          actor.owner,
+          queue,
+          ownerState.discard
+        ).length > 0
+      );
+    }
+    return false;
+  };
+
+  const resolveBotChoiceForCard = (
+    actor: BattleCard,
+    queue: BattleCard[],
+    p1State: PlayerState,
+    p2State: PlayerState
+  ): {
+    replacementCard?: CardDefinition;
+    chosenReviveCard?: CardDefinition | null;
+    chosenEvacuateCard?: CardDefinition | null;
+    chosenSummonCard?: CardDefinition | null;
+  } => {
+    if (actor.isDestroyed || actor.isDisabled || actor.isCancelled || actor.isEvacuated) {
+      return {};
+    }
+    if (actor.card.id === 'seer' || actor.card.id === 'artillerist') {
+      return { replacementCard: getCardById('artillery') };
+    }
+    const ownerState = actor.owner === 'player1' ? p1State : p2State;
+    const enemyState = actor.owner === 'player1' ? p2State : p1State;
+    if (!ownerState.isBot) return {};
+
+    if (actor.card.id === 'old_wizard') {
+      const availableSpells = ownerState.hand.filter((c) => c.type === 'magic');
+      if (availableSpells.length === 0) return {};
+      return {
+        replacementCard: selectBotSpellCard(
+          ownerState.hand,
+          queue,
+          actor,
+          ownerState,
+          enemyState
+        ),
+      };
+    }
+    if (actor.card.id === 'necromancer') {
+      const eligibleCreatures = ownerState.discard.filter(
+        (c) => c.type === 'creature' && c.rank <= 6 && c.id !== 'necromancer'
+      );
+      if (eligibleCreatures.length === 0) return {};
+      return {
+        chosenReviveCard:
+          selectBotReviveCard(ownerState.discard, ownerState.hand, enemyState) ?? null,
+      };
+    }
+    if (actor.card.id === 'evacuation') {
+      const eligibleTargets = queue.filter(
+        (c) =>
+          c.owner === actor.owner &&
+          !c.isDestroyed &&
+          !c.isEvacuated &&
+          c.instanceId !== actor.instanceId &&
+          c.card.type === 'creature'
+      );
+      if (eligibleTargets.length === 0) return { chosenEvacuateCard: null };
+      return {
+        chosenEvacuateCard:
+          selectBotEvacuateCard(
+            queue,
+            actor.owner,
+            actor.instanceId,
+            ownerState,
+            enemyState
+          ) ?? null,
+      };
+    }
+    if (actor.card.id === 'cold_calculation' || actor.card.id === 'spatial_shift') {
+      const eligibleUnits = ownerState.hand.filter((c) => c.type === 'creature');
+      if (eligibleUnits.length === 0) return {};
+      return {
+        replacementCard: selectBotColdCalculationCard(
+          ownerState.hand,
+          queue,
+          actor,
+          ownerState,
+          enemyState
+        ),
+      };
+    }
+    if (actor.card.id === 'conjurer' || actor.card.id === 'quantum_constructor') {
+      const summonIds =
+        actor.card.id === 'quantum_constructor'
+          ? ['sapper_drone', 'stealth_probe']
+          : ['imp', 'evil_spirit'];
+      const availableSummons = getAvailableSummonOptions(
+        summonIds,
+        actor.owner,
+        queue,
+        ownerState.discard
+      );
+      if (availableSummons.length === 0) return { chosenSummonCard: null };
+      return {
+        chosenSummonCard:
+          selectBotConjurerSummon(
+            availableSummons,
+            queue,
+            actor.owner,
+            ownerState,
+            enemyState
+          ) ?? null,
+      };
+    }
+    return {};
+  };
 
   // Step resolution
   const handleStepResolution = (
@@ -1170,7 +2262,8 @@ export default function App() {
         replacementForSeer,
         chosenReviveCard,
         chosenEvacuateCard,
-        chosenSummonCard
+        chosenSummonCard,
+        { resolvePlayer1Card: (c) => applyCardUpgradeToDefinition(c) }
       );
 
       let workingQueue = stepResult.queue;
@@ -1181,39 +2274,19 @@ export default function App() {
       let workingP2Discard = stepResult.player2Discard;
       let endedEarly = stepResult.battleEndedEarly;
 
-      // Fallback sound triggers when reduced motion or direct modal skip bypasses runAnimatedStep
+      // Fallback sound trigger when reduced motion or direct modal skip bypasses runAnimatedStep
       if (!audioAlreadyTriggered) {
         const actingCard =
           replacementForSeer ?? prev.activeBattleQueue[prev.currentTurnIndex]?.card;
         if (actingCard) {
-          sound.playCombatArchetype(getVfxArchetypeForCard(actingCard), 'impact');
-        }
-        const hasDestruction = stepResult.logs.some((l) => l.type === 'destroy');
-        const hasArmorBreak = stepResult.logs.some(
-          (l) => l.type === 'armor_break' || l.type === 'strip_armor'
-        );
-        const hasDodge = stepResult.logs.some((l) => l.type === 'dodge');
-        const hasProtection = stepResult.logs.some((l) => l.type === 'protect');
-        const hasCancel = stepResult.logs.some(
-          (l) => l.type === 'cancel' || l.type === 'hypnotize'
-        );
-        const hasInitiativeDrop = stepResult.logs.some(
-          (l) => l.type === 'reduce_initiative'
-        );
-        if (hasDestruction) {
-          sound.playStatusEffect('destroy');
-        } else if (hasArmorBreak) {
-          sound.playStatusEffect('armor_break');
-        } else if (hasDodge) {
-          sound.playStatusEffect('dodge');
-        } else if (hasProtection) {
-          sound.playStatusEffect('protect');
-        } else if (hasCancel) {
-          sound.playStatusEffect('cancel');
-        } else if (hasInitiativeDrop) {
-          sound.playStatusEffect('reduce_rank');
+          sound.playCardCombat(actingCard.id, 'full', {
+            targetCount: 1,
+            speedFactor: battleSpeed === 2 ? 0.55 : 1,
+          });
         }
       }
+
+      const wasDefeatedBeforeStep = isOneSideDefeatedOnField(prev.activeBattleQueue);
 
       // Automatically advance past any subsequent destroyed, disabled, cancelled, or evacuated cards
       let nextTurnIndex = stepResult.queueReorderedStayAtIndex
@@ -1228,7 +2301,12 @@ export default function App() {
           nextTurnIndex,
           workingQueue,
           { ...prev.player1, hand: workingP1Hand, discard: workingP1Discard },
-          { ...prev.player2, hand: workingP2Hand, discard: workingP2Discard }
+          { ...prev.player2, hand: workingP2Hand, discard: workingP2Discard },
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          { resolvePlayer1Card: (c) => applyCardUpgradeToDefinition(c) }
         );
         workingQueue = skipResult.queue;
         workingLogs = [...workingLogs, ...skipResult.logs];
@@ -1240,6 +2318,79 @@ export default function App() {
         nextTurnIndex += 1;
       }
 
+      // If one side has no live cards remaining on the battlefield, instantly play out
+      // all remaining cards in initiative order (pausing only if a human player must make a modal choice).
+      if (
+        !endedEarly &&
+        nextTurnIndex < workingQueue.length &&
+        isOneSideDefeatedOnField(workingQueue)
+      ) {
+        if (!wasDefeatedBeforeStep) {
+          workingLogs.push(
+            createLogEntry(
+              'info',
+              '⚡ Одна из сторон разбита — оставшиеся карты разыгрываются мгновенно по инициативе!'
+            )
+          );
+        }
+
+        let safetySteps = 0;
+        while (
+          !endedEarly &&
+          nextTurnIndex < workingQueue.length &&
+          isOneSideDefeatedOnField(workingQueue) &&
+          safetySteps < 60
+        ) {
+          safetySteps += 1;
+          const actor = workingQueue[nextTurnIndex];
+          if (!actor) break;
+
+          const liveP1State: PlayerState = {
+            ...prev.player1,
+            hand: workingP1Hand,
+            discard: workingP1Discard,
+          };
+          const liveP2State: PlayerState = {
+            ...prev.player2,
+            hand: workingP2Hand,
+            discard: workingP2Discard,
+          };
+
+          if (
+            !isNonActingCard(actor) &&
+            needsHumanInteractiveModal(actor, workingQueue, liveP1State, liveP2State)
+          ) {
+            break;
+          }
+
+          const botChoice = isNonActingCard(actor)
+            ? {}
+            : resolveBotChoiceForCard(actor, workingQueue, liveP1State, liveP2State);
+
+          const instantResult = executeCardTurn(
+            nextTurnIndex,
+            workingQueue,
+            liveP1State,
+            liveP2State,
+            botChoice.replacementCard,
+            botChoice.chosenReviveCard,
+            botChoice.chosenEvacuateCard,
+            botChoice.chosenSummonCard,
+            { resolvePlayer1Card: (c) => applyCardUpgradeToDefinition(c) }
+          );
+          workingQueue = instantResult.queue;
+          workingLogs = [...workingLogs, ...instantResult.logs];
+          workingP1Hand = instantResult.player1Hand;
+          workingP1Discard = instantResult.player1Discard;
+          workingP2Hand = instantResult.player2Hand;
+          workingP2Discard = instantResult.player2Discard;
+          endedEarly = instantResult.battleEndedEarly;
+          nextTurnIndex = instantResult.queueReorderedStayAtIndex
+            ? nextTurnIndex
+            : nextTurnIndex + 1;
+        }
+      }
+
       const isFinished = endedEarly || nextTurnIndex >= workingQueue.length;
 
       let nextPhase: GamePhase = 'battle_resolving';
@@ -1247,6 +2398,9 @@ export default function App() {
       let finalP1Discard = workingP1Discard;
       let finalP2Hand = workingP2Hand;
       let finalP2Discard = workingP2Discard;
+      let finalPredeployedAllies = prev.predeployedAllies;
+      let finalP1Fatigue = prev.player1.fatigueByCardId ?? {};
+      let finalP2Fatigue = prev.player2.fatigueByCardId ?? {};
       const finalLogs = [...workingLogs];
 
       if (isFinished) {
@@ -1262,12 +2416,39 @@ export default function App() {
         finalP1Discard = result.p1Discard;
         finalP2Hand = result.p2Hand;
         finalP2Discard = result.p2Discard;
+        finalPredeployedAllies = result.survivingPredeployed;
+        finalP1Fatigue = updatePlayerFatigueAfterBattle(
+          finalP1Hand,
+          workingQueue,
+          'player1',
+          prev.player1.fatigueByCardId ?? {}
+        );
+        finalP2Fatigue = updatePlayerFatigueAfterBattle(
+          finalP2Hand,
+          workingQueue,
+          'player2',
+          prev.player2.fatigueByCardId ?? {}
+        );
         nextPhase = 'battle_ended';
 
-        let summaryMsg = `Бой завершён! Выжившие карты (${result.survivors.length}) возвращаются в руку, уничтоженные (${result.destroyed.length}) отправлены в сброс.`;
+        const handSurvivorsCount = Math.max(
+          0,
+          result.survivors.length - result.survivingPredeployed.length
+        );
+        let summaryMsg = `Бой завершён! Выжившие карты (${handSurvivorsCount}) возвращаются в руку, уничтоженные (${result.destroyed.length}) отправлены в сброс.`;
+        if (result.survivingPredeployed.length > 0) {
+          const names = result.survivingPredeployed.map((c) => `«${c.name}»`).join(', ');
+          summaryMsg += ` Союзники на столе (${names}) уцелели и остаются на поле (не уходят в руку).`;
+        }
         if (result.singleUseConsumed && result.singleUseConsumed.length > 0) {
           const names = result.singleUseConsumed.map((c) => `«${c.name}»`).join(', ');
           summaryMsg += ` Одноразовые карты ${names} отправлены в сброс.`;
+        }
+        const fatiguedP1Names = finalP1Hand
+          .filter((c) => (finalP1Fatigue[c.id] ?? 0) > 0)
+          .map((c) => `«${c.name}» ×${finalP1Fatigue[c.id]}`);
+        if (fatiguedP1Names.length > 0) {
+          summaryMsg += ` Накоплена усталость: ${fatiguedP1Names.join(', ')}.`;
         }
         finalLogs.push(createLogEntry('info', summaryMsg));
       }
@@ -1277,15 +2458,18 @@ export default function App() {
         phase: nextPhase,
         activeBattleQueue: workingQueue,
         currentTurnIndex: nextTurnIndex,
+        predeployedAllies: finalPredeployedAllies,
         player1: {
           ...prev.player1,
           hand: finalP1Hand,
           discard: finalP1Discard,
+          fatigueByCardId: finalP1Fatigue,
         },
         player2: {
           ...prev.player2,
           hand: finalP2Hand,
           discard: finalP2Discard,
+          fatigueByCardId: finalP2Fatigue,
         },
         battleLog: finalLogs,
         historyRoundsCount: isFinished
@@ -1299,27 +2483,61 @@ export default function App() {
   const getCardAnimationTargets = (
     sourceCard: BattleCard,
     effectiveCard: CardDefinition
-  ): { impactTargetIds: string[]; shieldTargetIds: string[] } => {
+  ): {
+    impactTargetIds: string[];
+    shieldTargetIds: string[];
+    wizardStrippedOnlyIds: string[];
+  } => {
     const queue = gameState.activeBattleQueue;
     const impactSet = new Set<string>();
     const shieldSet = new Set<string>();
+    const wizardStrippedSet = new Set<string>();
     const strippedSourceIds = new Set<string>();
+    const strippedTypes = new Set<string>();
+    if (sourceCard.card.id === 'old_wizard') {
+      strippedTypes.add('magic');
+      queue
+        .filter((c) => matchesFilter(c, { side: 'enemy' }, sourceCard))
+        .forEach((cand) => {
+          if (cand.protectedAgainst.includes('magic')) {
+            wizardStrippedSet.add(cand.instanceId);
+          }
+        });
+    }
+
+    const isProtectedAfterStrip = (
+      cand: BattleCard,
+      threat: CardDefinition['type'],
+      ignoreProt?: boolean
+    ) => {
+      if (ignoreProt) return false;
+      if (strippedTypes.has(threat)) return false;
+      return cand.protectedAgainst.includes(threat);
+    };
 
     for (const eff of effectiveCard.effects) {
-      if (eff.action === 'remove_protection' && eff.removeProtectionFromCardIds) {
-        eff.removeProtectionFromCardIds.forEach((id) => strippedSourceIds.add(id));
+      if (
+        eff.action === 'remove_protection' &&
+        (eff.removeProtectionFromCardIds || eff.removeProtectionTypes)
+      ) {
+        eff.removeProtectionFromCardIds?.forEach((id) => strippedSourceIds.add(id));
+        eff.removeProtectionTypes?.forEach((t) => strippedTypes.add(t));
         if (eff.target) {
           queue
             .filter((c) => matchesFilter(c, eff.target!, sourceCard))
             .forEach((cand) => {
-              const hasStrippedShield = Boolean(
-                cand.protectionSources?.some((s) => {
-                  const srcId =
-                    s.sourceCardId ??
-                    queue.find((u) => u.instanceId === s.sourceInstanceId)?.card.id;
-                  return srcId ? strippedSourceIds.has(srcId) : false;
-                })
-              );
+              const hasStrippedType =
+                Boolean(eff.removeProtectionTypes?.some((t) => cand.protectedAgainst.includes(t)));
+              const hasStrippedShield =
+                hasStrippedType ||
+                Boolean(
+                  cand.protectionSources?.some((s) => {
+                    const srcId =
+                      s.sourceCardId ??
+                      queue.find((u) => u.instanceId === s.sourceInstanceId)?.card.id;
+                    return srcId ? strippedSourceIds.has(srcId) : false;
+                  })
+                );
               if (hasStrippedShield) {
                 impactSet.add(cand.instanceId);
               }
@@ -1330,18 +2548,14 @@ export default function App() {
         const ignoreProt =
           Boolean(eff.ignoreProtection) || effectiveCard.type === 'virus';
         candidates.forEach((cand) => {
-          const isProtected =
-            !ignoreProt && cand.protectedAgainst.includes(effectiveCard.type);
-          if (!isProtected) {
+          if (!isProtectedAfterStrip(cand, effectiveCard.type, ignoreProt)) {
             impactSet.add(cand.instanceId);
           }
         });
       } else if (eff.action === 'disable' && (eff.target || eff.combinedTargets)) {
         const candidates = resolveEffectTargets(eff, sourceCard, queue);
         candidates.forEach((cand) => {
-          const isProtected =
-            !eff.ignoreProtection && cand.protectedAgainst.includes(effectiveCard.type);
-          if (!isProtected) {
+          if (!isProtectedAfterStrip(cand, effectiveCard.type, eff.ignoreProtection)) {
             impactSet.add(cand.instanceId);
           }
         });
@@ -1350,16 +2564,17 @@ export default function App() {
           .filter((c) => matchesFilter(c, eff.target!, sourceCard))
           .forEach((cand) => {
             const remainingThreats =
-              strippedSourceIds.size > 0 && cand.protectionSources
+              (strippedSourceIds.size > 0 || strippedTypes.size > 0) && cand.protectionSources
                 ? cand.protectionSources
                     .filter((s) => {
+                      if (strippedTypes.has(s.threat)) return false;
                       const srcId =
                         s.sourceCardId ??
                         queue.find((u) => u.instanceId === s.sourceInstanceId)?.card.id;
                       return !(srcId && strippedSourceIds.has(srcId));
                     })
                     .map((s) => s.threat)
-                : cand.protectedAgainst;
+                : cand.protectedAgainst.filter((t) => !strippedTypes.has(t));
             const isProtected =
               !eff.ignoreProtection && remainingThreats.includes(effectiveCard.type);
             if (!isProtected) {
@@ -1369,27 +2584,24 @@ export default function App() {
       } else if (eff.action === 'strip_armor' && (eff.target || eff.combinedTargets)) {
         const candidates = resolveEffectTargets(eff, sourceCard, queue);
         candidates.forEach((cand) => {
-          const isProtected =
-            !eff.ignoreProtection && cand.protectedAgainst.includes(effectiveCard.type);
-          if (!isProtected && cand.currentArmor > 0) {
+          if (
+            !isProtectedAfterStrip(cand, effectiveCard.type, eff.ignoreProtection) &&
+            cand.currentArmor > 0
+          ) {
             impactSet.add(cand.instanceId);
           }
         });
       } else if (eff.action === 'hypnotize' && (eff.target || eff.combinedTargets)) {
         const candidates = resolveEffectTargets(eff, sourceCard, queue);
         candidates.forEach((cand) => {
-          const isProtected =
-            !eff.ignoreProtection && cand.protectedAgainst.includes(effectiveCard.type);
-          if (!isProtected) {
+          if (!isProtectedAfterStrip(cand, effectiveCard.type, eff.ignoreProtection)) {
             impactSet.add(cand.instanceId);
           }
         });
       } else if (eff.action === 'reduce_initiative' && (eff.target || eff.combinedTargets)) {
         const candidates = resolveEffectTargets(eff, sourceCard, queue);
         candidates.forEach((cand) => {
-          const isProtected =
-            !eff.ignoreProtection && cand.protectedAgainst.includes(effectiveCard.type);
-          if (!isProtected) {
+          if (!isProtectedAfterStrip(cand, effectiveCard.type, eff.ignoreProtection)) {
             impactSet.add(cand.instanceId);
           }
         });
@@ -1408,9 +2620,7 @@ export default function App() {
       } else if (eff.action === 'cancel_ability' && (eff.target || eff.combinedTargets)) {
         const candidates = resolveEffectTargets(eff, sourceCard, queue);
         candidates.forEach((cand) => {
-          const isProtected =
-            !eff.ignoreProtection && cand.protectedAgainst.includes(effectiveCard.type);
-          if (!isProtected) {
+          if (!isProtectedAfterStrip(cand, effectiveCard.type, eff.ignoreProtection)) {
             impactSet.add(cand.instanceId);
           }
         });
@@ -1418,6 +2628,14 @@ export default function App() {
         queue
           .filter((c) => matchesFilter(c, eff.target!, sourceCard))
           .forEach((cand) => shieldSet.add(cand.instanceId));
+      } else if (eff.action === 'restore_stats' && eff.target) {
+        queue
+          .filter((c) => matchesFilter(c, eff.target!, sourceCard))
+          .forEach((cand) => shieldSet.add(cand.instanceId));
+      } else if (eff.action === 'grant_dodge' && (eff.target || eff.combinedTargets)) {
+        resolveEffectTargets(eff, sourceCard, queue).forEach((cand) =>
+          shieldSet.add(cand.instanceId)
+        );
       } else if (eff.action === 'reanimate_battle') {
         queue
           .filter(
@@ -1432,9 +2650,15 @@ export default function App() {
       }
     }
 
+    const wizardStrippedOnlyIds = Array.from(wizardStrippedSet).filter(
+      (id) => !impactSet.has(id)
+    );
+    wizardStrippedSet.forEach((id) => impactSet.add(id));
+
     return {
       impactTargetIds: Array.from(impactSet),
       shieldTargetIds: Array.from(shieldSet),
+      wizardStrippedOnlyIds,
     };
   };
 
@@ -1450,7 +2674,11 @@ export default function App() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     if (prefersReducedMotion) {
-      sound.playCombatArchetype(getVfxArchetypeForCard(effectiveCard), 'impact');
+      const reducedTargets = getCardAnimationTargets(sourceCard, effectiveCard);
+      sound.playCardCombat(effectiveCard.id, 'full', {
+        targetCount: Math.max(1, reducedTargets.impactTargetIds.length),
+        speedFactor: 1,
+      });
       onImpactResolve();
       return;
     }
@@ -1466,10 +2694,9 @@ export default function App() {
       ? 'center_cast'
       : 'arc_attack';
 
-    const { impactTargetIds, shieldTargetIds } = getCardAnimationTargets(
-      sourceCard,
-      effectiveCard
-    );
+    const { impactTargetIds, shieldTargetIds, wizardStrippedOnlyIds } =
+      getCardAnimationTargets(sourceCard, effectiveCard);
+    const wizardStrippedOnlySet = new Set(wizardStrippedOnlyIds);
 
     if (extraShieldCardId) {
       const allyTarget = gameState.activeBattleQueue.find(
@@ -1576,15 +2803,60 @@ export default function App() {
     }
 
     const effectTheme = getEffectThemeForCard(effectiveCard);
+    const impactTone = getImpactToneForCard(effectiveCard);
     const speedFactor = battleSpeed === 2 ? 0.55 : 1;
 
-    // Measure arena-relative coordinates for targeted SVG trajectory VFX
+    // Measure arena-relative coordinates & card boxes for bespoke SVG trajectory/impact VFX
     const arenaRect = arenaRef.current?.getBoundingClientRect();
     const toLocalPoint = (rect: DOMRect | undefined) => {
       if (!arenaRect || !rect) return null;
       return {
         x: rect.left + rect.width / 2 - arenaRect.left,
         y: rect.top + rect.height / 2 - arenaRect.top,
+      };
+    };
+    const toLocalBox = (rect: DOMRect | undefined): VfxBox | undefined => {
+      if (!arenaRect || !rect) return undefined;
+      const left = rect.left - arenaRect.left;
+      const top = rect.top - arenaRect.top;
+      return {
+        x: left + rect.width / 2,
+        y: top + rect.height / 2,
+        left,
+        top,
+        width: rect.width,
+        height: rect.height,
+      };
+    };
+
+    const enemyOwner: 'player1' | 'player2' = sourceCard.isHypnotized
+      ? sourceCard.owner
+      : sourceCard.owner === 'player1'
+      ? 'player2'
+      : 'player1';
+    const allyOwner: 'player1' | 'player2' = sourceCard.owner;
+    const targetSide: 'top' | 'bottom' = enemyOwner === 'player2' ? 'top' : 'bottom';
+
+    const computeOwnerZoneBox = (owner: 'player1' | 'player2'): VfxBox | undefined => {
+      if (!arenaRect) return undefined;
+      const boxes = gameState.activeBattleQueue
+        .filter((c) => c.owner === owner)
+        .map((c) => toLocalBox(cardRefs.current[c.instanceId]?.getBoundingClientRect()))
+        .filter((b): b is VfxBox => Boolean(b));
+      if (boxes.length === 0) return undefined;
+      const minLeft = Math.min(...boxes.map((b) => b.left));
+      const minTop = Math.min(...boxes.map((b) => b.top));
+      const maxRight = Math.max(...boxes.map((b) => b.left + b.width));
+      const maxBottom = Math.max(...boxes.map((b) => b.top + b.height));
+      const width = maxRight - minLeft;
+      const height = maxBottom - minTop;
+      return {
+        x: minLeft + width / 2,
+        y: minTop + height / 2,
+        left: minLeft,
+        top: minTop,
+        width,
+        height,
       };
     };
 
@@ -1595,28 +2867,48 @@ export default function App() {
       ? { x: arenaRect.width / 2, y: arenaRect.height / 2 }
       : { x: 240, y: 180 };
     const localCenter = toLocalPoint(centerRectNow) ?? fallbackCenter;
-    const localSource = toLocalPoint(srcRect) ?? localCenter;
-    const localTargets = allVfxTargetIds
-      .map((id) => toLocalPoint(cardRefs.current[id]?.getBoundingClientRect()))
-      .filter((p): p is { x: number; y: number } => Boolean(p));
+    const localSourceBox = toLocalBox(srcRect);
+    const localSource = localSourceBox
+      ? { x: localSourceBox.x, y: localSourceBox.y }
+      : localCenter;
+    const localTargetBoxes = allVfxTargetIds
+      .map((id) => toLocalBox(cardRefs.current[id]?.getBoundingClientRect()))
+      .filter((b): b is VfxBox => Boolean(b));
+    const localTargets = localTargetBoxes.map((b) => ({ x: b.x, y: b.y }));
 
     const vfxArchetype = getVfxArchetypeForCard(effectiveCard);
 
     const vfxPayload: ActiveVfxData | null = arenaRect
       ? {
           id: `${sourceCard.instanceId}-${Date.now()}`,
+          cardId: effectiveCard.id,
           archetype: vfxArchetype,
           theme: effectTheme,
           sourcePoint: mode === 'center_cast' ? localCenter : localSource,
+          sourceBox: localSourceBox,
           targetPoints: localTargets,
+          targetBoxes: localTargetBoxes,
           centerPoint: localCenter,
+          enemyZoneBox: computeOwnerZoneBox(enemyOwner),
+          allyZoneBox: computeOwnerZoneBox(allyOwner),
+          sourceOwner: sourceCard.owner,
+          targetSide,
           containerWidth: arenaRect.width,
           containerHeight: arenaRect.height,
+          speedFactor,
         }
       : null;
 
-    // Trigger opening cast / launch combat SFX synchronized with card arc/cast movement
-    sound.playCombatArchetype(vfxArchetype, 'cast');
+    // Mount trajectory/projectile/fog VFX immediately at launch so bullets & rockets fly cleanly into impact
+    if (vfxPayload) {
+      setActiveVfx(vfxPayload);
+    }
+
+    // Trigger opening cast / gunfire / rocket whistle / monster roar synced to card launch
+    sound.playCardCombat(effectiveCard.id, 'cast', {
+      targetCount: Math.max(1, allVfxTargetIds.length),
+      speedFactor,
+    });
 
     // Build floating combat callout badges for affected targets
     const destroyEffect = effectiveCard.effects.find((e) => e.action === 'destroy');
@@ -1640,10 +2932,18 @@ export default function App() {
       const hasCancel = effectiveCard.effects.some((e) => e.action === 'cancel_ability');
       const hasDisable = effectiveCard.effects.some((e) => e.action === 'disable');
       const hasProtect = effectiveCard.effects.some((e) => e.action === 'protect');
+      const hasRestoreStats = effectiveCard.effects.some(
+        (e) => e.action === 'restore_stats'
+      );
+      const hasGrantDodge = effectiveCard.effects.some((e) => e.action === 'grant_dodge');
       const hasRevive = effectiveCard.effects.some((e) => e.action === 'reanimate_battle');
 
       impactTargetIds.forEach((id) => {
         const targetCard = gameState.activeBattleQueue.find((c) => c.instanceId === id);
+        if (wizardStrippedOnlySet.has(id)) {
+          next[id] = { key: `${id}-${stamp}`, text: 'ЩИТ СНЯТ', tone: 'debuff' };
+          return;
+        }
         if (hasRemoveProtection && hasReduceRank) {
           const isCreature = targetCard?.card.type === 'creature';
           const hadRemovableShield = Boolean(
@@ -1718,6 +3018,16 @@ export default function App() {
           next[id] = { key: `${id}-${stamp}`, text: 'ЭВАКУАЦИЯ', tone: 'info' };
         } else if (hasRevive) {
           next[id] = { key: `${id}-${stamp}`, text: 'ВОСКРЕШЁН', tone: 'revive' };
+        } else if (hasRestoreStats) {
+          next[id] = { key: `${id}-${stamp}`, text: 'ВОССТАНОВЛЕНО', tone: 'revive' };
+        } else if (hasGrantDodge) {
+          const dodgeAmt =
+            effectiveCard.effects.find((e) => e.action === 'grant_dodge')?.amount ?? 50;
+          next[id] = {
+            key: `${id}-${stamp}`,
+            text: `УВОРОТ +${dodgeAmt}%`,
+            tone: 'shield',
+          };
         } else if (hasProtect) {
           next[id] = { key: `${id}-${stamp}`, text: 'ЗАЩИТА', tone: 'shield' };
         }
@@ -1727,6 +3037,7 @@ export default function App() {
     };
 
     const shouldShake =
+      screenShake &&
       isHeavyShakeCard(effectiveCard) &&
       (impactTargetIds.length > 0 || mode === 'center_cast');
 
@@ -1735,6 +3046,7 @@ export default function App() {
       mode,
       style,
       effectTheme,
+      impactTone,
       impactTargetIds,
       shieldTargetIds,
       showImpactOverlay: false,
@@ -1746,67 +3058,24 @@ export default function App() {
           ? { ...prev, showImpactOverlay: true }
           : prev
       );
-      if (vfxPayload) {
-        setActiveVfx(vfxPayload);
-      }
 
-      // Synchronized archetype impact + contextual tactical status audio
-      sound.playCombatArchetype(vfxArchetype, 'impact');
-      const hasDestroy = Boolean(destroyEffect);
-      const hasStripArmor = effectiveCard.effects.some((e) => e.action === 'strip_armor');
-      const hasReduceInitiative = effectiveCard.effects.some(
-        (e) => e.action === 'reduce_initiative'
-      );
-      const hasHypnotize = effectiveCard.effects.some((e) => e.action === 'hypnotize');
-      const hasReduceRank = effectiveCard.effects.some((e) => e.action === 'reduce_rank');
-      const hasCancel = effectiveCard.effects.some(
-        (e) => e.action === 'cancel_ability' || e.action === 'disable'
-      );
+      // Synchronized per-card combat impact audio (without extra destruction or status blips)
+      sound.playCardCombat(effectiveCard.id, 'impact', {
+        targetCount: Math.max(1, allVfxTargetIds.length),
+        speedFactor,
+      });
       const hasRevive = effectiveCard.effects.some(
-        (e) => e.action === 'reanimate_battle' || e.action === 'revive'
+        (e) =>
+          e.action === 'reanimate_battle' ||
+          e.action === 'revive' ||
+          e.action === 'restore_stats' ||
+          e.action === 'grant_dodge'
       );
 
       if (effectiveCard.id === 'evacuation' || extraShieldCardId) {
         sound.playStatusEffect('evacuate');
       } else if (hasRevive) {
         sound.playStatusEffect('revive');
-      } else if (impactTargetIds.length > 0) {
-        if (hasDestroy) {
-          const targetCards = impactTargetIds
-            .map((id) => gameState.activeBattleQueue.find((c) => c.instanceId === id))
-            .filter((c): c is BattleCard => Boolean(c));
-          const allDodgeable =
-            targetCards.length > 0 &&
-            targetCards.every(
-              (c) => !destroyEffect?.ignoreDodge && !c.isDisabled && c.currentDodge > 0
-            );
-          const hasDeterministicDestroy = targetCards.some(
-            (c) =>
-              !(!destroyEffect?.ignoreDodge && !c.isDisabled && c.currentDodge > 0) &&
-              !(!destroyEffect?.ignoreArmor && c.currentArmor > 0)
-          );
-          const hasDeterministicArmorBreak = targetCards.some(
-            (c) =>
-              !(!destroyEffect?.ignoreDodge && !c.isDisabled && c.currentDodge > 0) &&
-              !destroyEffect?.ignoreArmor &&
-              c.currentArmor > 0
-          );
-          if (!allDodgeable) {
-            if (hasDeterministicDestroy) {
-              sound.playStatusEffect('destroy');
-            } else if (hasDeterministicArmorBreak) {
-              sound.playStatusEffect('armor_break');
-            }
-          }
-        } else if (hasStripArmor) {
-          sound.playStatusEffect('armor_break');
-        } else if (hasReduceRank || hasReduceInitiative) {
-          sound.playStatusEffect('reduce_rank');
-        } else if (hasCancel || hasHypnotize) {
-          sound.playStatusEffect('cancel');
-        }
-      } else if (shieldTargetIds.length > 0) {
-        sound.playStatusEffect('protect');
       }
 
       const nextCallouts = buildImpactCallouts();
@@ -1830,7 +3099,7 @@ export default function App() {
       onImpactResolve();
     }, Math.round(350 * speedFactor));
 
-    const duration = Math.round((mode === 'center_cast' ? 820 : 760) * speedFactor);
+    const duration = Math.round((mode === 'center_cast' ? 920 : 880) * speedFactor);
     const tDone = setTimeout(() => {
       setActiveAnimation(null);
       setActiveVfx(null);
@@ -1839,8 +3108,162 @@ export default function App() {
     animTimersRef.current = [tOverlay, tResolve, tDone];
   };
 
+  // Apply authoritative online snapshot mapped to local player's perspective
+  const applyOnlineRoomSnapshot = (
+    room: OnlineRoomView,
+    prevSelectedIds: string[] = []
+  ): GameState | null => {
+    const mapped = mapOnlineRoomToPerspectiveState(room, prevSelectedIds);
+    if (!mapped) return null;
+
+    setOnlineSyncMeta({
+      myLockedIn: mapped.myLockedIn,
+      opponentLockedIn: mapped.opponentLockedIn,
+      myNextRoundReady: mapped.myNextRoundReady,
+      opponentNextRoundReady: mapped.opponentNextRoundReady,
+      pendingChoice: mapped.pendingChoice,
+    });
+
+    const choice = mapped.pendingChoice;
+    if (choice && choice.owner === 'player1') {
+      if (pendingChoiceModalOpenedRef.current !== choice.instanceId) {
+        pendingChoiceModalOpenedRef.current = choice.instanceId;
+        setWizardModalOpen(choice.modalKind === 'wizard');
+        setNecromancerModalOpen(choice.modalKind === 'necromancer');
+        setEvacuationModalOpen(choice.modalKind === 'evacuation');
+        setColdCalcModalOpen(choice.modalKind === 'cold_calc');
+        setConjurerModalOpen(choice.modalKind === 'conjurer');
+      }
+    } else {
+      pendingChoiceModalOpenedRef.current = null;
+      setWizardModalOpen(false);
+      setNecromancerModalOpen(false);
+      setEvacuationModalOpen(false);
+      setColdCalcModalOpen(false);
+      setConjurerModalOpen(false);
+    }
+
+    return mapped.gameState;
+  };
+
+  // Subscribe to online multiplayer WebSocket room & step events
+  useEffect(() => {
+    if (authStatus !== 'ready') return;
+    onlineClient.connect();
+
+    const offRoom = onlineClient.subscribeRoom((room) => {
+      setOnlineRoom(room);
+      if (!room) return;
+
+      if (room.status === 'lobby') {
+        if (gameStateRef.current.mode === 'pvp_online') {
+          resetBattleTransientUi();
+          setOnlineSyncMeta({
+            myLockedIn: false,
+            opponentLockedIn: false,
+            myNextRoundReady: false,
+            opponentNextRoundReady: false,
+            pendingChoice: null,
+          });
+          setGameState((prev) => ({ ...prev, phase: 'menu' }));
+          setOnlineLobbyModal({
+            isOpen: true,
+            initialFormat: room.format,
+            initialSide:
+              (room.myRole === 'player1'
+                ? room.players.player1?.side
+                : room.players.player2?.side) ?? 'resistance',
+          });
+        }
+        return;
+      }
+
+      if (room.battle) {
+        setOnlineLobbyModal((prev) =>
+          prev.isOpen ? { ...prev, isOpen: false } : prev
+        );
+        const cur = gameStateRef.current;
+        const prevSelected =
+          cur.mode === 'pvp_online' && cur.roundNumber === room.battle.roundNumber
+            ? cur.player1.selectedCardIds
+            : [];
+        const mappedState = applyOnlineRoomSnapshot(room, prevSelected);
+        if (mappedState) {
+          if (cur.mode !== 'pvp_online' || cur.phase === 'menu') {
+            resetBattleTransientUi();
+            battleCardTypeStatsRef.current = { creature: 0, magic: 0, virus: 0 };
+          }
+          if (
+            cur.mode === 'pvp_online' &&
+            cur.phase === 'p1_select' &&
+            mappedState.phase === 'battle_resolving'
+          ) {
+            sound.playBattleStart();
+          }
+          if (
+            cur.mode === 'pvp_online' &&
+            cur.phase !== 'game_over' &&
+            mappedState.phase === 'game_over'
+          ) {
+            if (mappedState.winner === 'player1') sound.playVictory();
+            else sound.playDefeat();
+          }
+          setGameState(mappedState);
+        }
+      }
+    });
+
+    const offStep = onlineClient.onBattleStep((step) => {
+      const cur = gameStateRef.current;
+      const mappedNext = mapOnlineRoomToPerspectiveState(step.room, []);
+      const queueSource =
+        cur.mode === 'pvp_online' && cur.activeBattleQueue.length > 0
+          ? cur.activeBattleQueue
+          : mappedNext?.gameState.activeBattleQueue ?? [];
+      const sourceCard = queueSource.find(
+        (c) => c.instanceId === step.actorInstanceId
+      );
+
+      if (sourceCard && cur.mode === 'pvp_online') {
+        runAnimatedStep(
+          sourceCard,
+          () => {
+            const nextState = applyOnlineRoomSnapshot(step.room, []);
+            if (nextState) setGameState(nextState);
+          },
+          step.effectiveCard,
+          step.extraShieldCardId ?? undefined
+        );
+      } else if (mappedNext) {
+        const nextState = applyOnlineRoomSnapshot(step.room, []);
+        if (nextState) setGameState(nextState);
+      }
+    });
+
+    const offRewards = onlineClient.onBattleRewards((rewards) => {
+      if (rewards.summary) setLastBattleReward(rewards.summary);
+      if (rewards.levelUpReward) setPendingLevelUpReward(rewards.levelUpReward);
+    });
+
+    const offClosed = onlineClient.onRoomClosed(() => {
+      if (gameStateRef.current.mode === 'pvp_online') {
+        resetBattleTransientUi();
+        setGameState((prev) => ({ ...prev, phase: 'menu' }));
+      }
+    });
+
+    return () => {
+      offRoom();
+      offStep();
+      offRewards();
+      offClosed();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authStatus]);
+
   // Check if current card is Artillerist or Old Wizard before stepping
   const triggerNextTurn = () => {
+    if (gameState.mode === 'pvp_online') return;
     if (gameState.phase !== 'battle_resolving' || activeAnimation) return;
 
     const currentCard = gameState.activeBattleQueue[gameState.currentTurnIndex];
@@ -1983,9 +3406,10 @@ export default function App() {
       }
     }
 
-    // 5. Холодный расчёт (cold_calculation): может подменить себя на любое существо или технику из руки, или ничего не делать
+    // 5. Холодный расчёт (cold_calculation) и Пространственный Сдвиг (spatial_shift): подмена на существо из руки
     if (
-      currentCard.card.id === 'cold_calculation' &&
+      (currentCard.card.id === 'cold_calculation' ||
+        currentCard.card.id === 'spatial_shift') &&
       !currentCard.isDestroyed &&
       !currentCard.isDisabled &&
       !currentCard.isCancelled &&
@@ -2021,9 +3445,10 @@ export default function App() {
       }
     }
 
-    // 6. Заклинатель (conjurer): призывает Беса или Злого духа вместо себя и возвращается в руку
+    // 6. Заклинатель (conjurer) и Квантовый Конструктор (quantum_constructor): призывают скрытого юнита вместо себя
     if (
-      currentCard.card.id === 'conjurer' &&
+      (currentCard.card.id === 'conjurer' ||
+        currentCard.card.id === 'quantum_constructor') &&
       !currentCard.isDestroyed &&
       !currentCard.isDisabled &&
       !currentCard.isCancelled &&
@@ -2033,8 +3458,12 @@ export default function App() {
         currentCard.owner === 'player1' ? gameState.player1 : gameState.player2;
       const enemyState =
         currentCard.owner === 'player1' ? gameState.player2 : gameState.player1;
+      const summonIds =
+        currentCard.card.id === 'quantum_constructor'
+          ? ['sapper_drone', 'stealth_probe']
+          : ['imp', 'evil_spirit'];
       const availableSummons = getAvailableSummonOptions(
-        ['imp', 'evil_spirit'],
+        summonIds,
         currentCard.owner,
         gameState.activeBattleQueue,
         ownerState.discard
@@ -2066,10 +3495,11 @@ export default function App() {
     );
   };
 
-  // Auto-play effect
+  // Auto-play effect (also auto-advances immediately when one side has been wiped on the field)
   useEffect(() => {
+    const oneSideDefeatedOnField = isOneSideDefeatedOnField(gameState.activeBattleQueue);
     if (
-      autoPlay &&
+      (autoPlay || oneSideDefeatedOnField) &&
       gameState.phase === 'battle_resolving' &&
       !activeAnimation &&
       !wizardModalOpen &&
@@ -2078,11 +3508,12 @@ export default function App() {
       !coldCalcModalOpen &&
       !conjurerModalOpen &&
       !surrenderModalOpen &&
-      !inspectModal
+      !inspectModal &&
+      !campaignCutscene
     ) {
       autoPlayTimeoutRef.current = setTimeout(() => {
         triggerNextTurn();
-      }, battleSpeed === 2 ? 180 : 380);
+      }, oneSideDefeatedOnField ? 40 : battleSpeed === 2 ? 180 : 380);
     }
     return () => {
       if (autoPlayTimeoutRef.current) {
@@ -2103,11 +3534,16 @@ export default function App() {
     conjurerModalOpen,
     surrenderModalOpen,
     inspectModal,
+    campaignCutscene,
   ]);
 
   // Wizard modal replacement confirmed
   const handleWizardChoice = (repCard?: CardDefinition) => {
     setWizardModalOpen(false);
+    if (gameState.mode === 'pvp_online') {
+      onlineClient.submitBattleChoice(repCard?.id ?? null);
+      return;
+    }
     const currentCard = gameState.activeBattleQueue[gameState.currentTurnIndex];
     if (currentCard && repCard) {
       runAnimatedStep(
@@ -2123,6 +3559,10 @@ export default function App() {
   // Necromancer modal revival confirmed
   const handleNecromancerChoice = (reviveCard?: CardDefinition) => {
     setNecromancerModalOpen(false);
+    if (gameState.mode === 'pvp_online') {
+      onlineClient.submitBattleChoice(reviveCard?.id ?? null);
+      return;
+    }
     const currentCard = gameState.activeBattleQueue[gameState.currentTurnIndex];
     if (currentCard && reviveCard) {
       runAnimatedStep(currentCard, () =>
@@ -2136,6 +3576,10 @@ export default function App() {
   // Evacuation modal target confirmed
   const handleEvacuationChoice = (evacuateCard?: CardDefinition) => {
     setEvacuationModalOpen(false);
+    if (gameState.mode === 'pvp_online') {
+      onlineClient.submitBattleChoice(evacuateCard?.id ?? null);
+      return;
+    }
     const currentCard = gameState.activeBattleQueue[gameState.currentTurnIndex];
     if (currentCard && evacuateCard) {
       runAnimatedStep(
@@ -2153,6 +3597,10 @@ export default function App() {
   // Cold Calculation modal replacement confirmed
   const handleColdCalcChoice = (repCard?: CardDefinition) => {
     setColdCalcModalOpen(false);
+    if (gameState.mode === 'pvp_online') {
+      onlineClient.submitBattleChoice(repCard?.id ?? null);
+      return;
+    }
     const currentCard = gameState.activeBattleQueue[gameState.currentTurnIndex];
     if (currentCard && repCard) {
       runAnimatedStep(
@@ -2168,6 +3616,10 @@ export default function App() {
   // Conjurer modal summon choice confirmed
   const handleConjurerChoice = (summonCard?: CardDefinition) => {
     setConjurerModalOpen(false);
+    if (gameState.mode === 'pvp_online') {
+      onlineClient.submitBattleChoice(summonCard?.id ?? null);
+      return;
+    }
     const currentCard = gameState.activeBattleQueue[gameState.currentTurnIndex];
     if (currentCard && summonCard) {
       runAnimatedStep(currentCard, () =>
@@ -2178,10 +3630,48 @@ export default function App() {
     }
   };
 
+  const finalizeBattleEconomy = (
+    outcome: 'win' | 'loss' | 'draw' | 'surrender'
+  ) => {
+    const firstClear =
+      outcome === 'win' &&
+      Boolean(
+        gameState.campaign &&
+          !(
+            (gameState.campaign.chapterId ?? 'citadel') === 'world'
+              ? (
+                  campaignProgress.completedWorldStages[gameState.campaign.side] ??
+                  []
+                ).includes(gameState.campaign.stageId)
+              : (
+                  campaignProgress.completedStages[gameState.campaign.side] ?? []
+                ).includes(gameState.campaign.stageId)
+          )
+      );
+
+    const summary = recordBattleResult({
+      outcome,
+      mode: gameState.mode,
+      playerSide: gameState.player1.side,
+      isCampaign: Boolean(gameState.campaign),
+      isTraining: Boolean(gameState.training),
+      campaignStageId: gameState.campaign?.stageId,
+      isFirstCampaignClear: firstClear,
+      playedCardTypes: { ...battleCardTypeStatsRef.current },
+    });
+    setLastBattleReward(summary);
+    grantProfileXp(summary.xpEarned);
+  };
+
   // Surrender battle immediately
   const handleConfirmSurrender = () => {
     sound.playDefeat();
     resetBattleTransientUi();
+
+    if (gameState.mode === 'pvp_online') {
+      onlineClient.surrender();
+      return;
+    }
 
     const surrenderingPlayer =
       gameState.mode === 'pvp_local' && gameState.phase === 'p2_select'
@@ -2194,6 +3684,7 @@ export default function App() {
         ? gameState.player1.name
         : gameState.player2.name;
 
+    finalizeBattleEconomy('surrender');
     setGameState((prev) => ({
       ...prev,
       phase: 'game_over',
@@ -2207,11 +3698,45 @@ export default function App() {
     }));
   };
 
-  // Unlock next campaign stage upon player victory (and trigger Stage 20 finale cutscene)
+  // Unlock next campaign stage upon player victory (and trigger chapter finale cutscenes)
   const recordCampaignStageVictory = () => {
     if (!gameState.campaign) return;
     const { side, stageId } = gameState.campaign;
+    const chapterId: CampaignChapterId = gameState.campaign.chapterId ?? 'citadel';
+
+    const alreadyCompleted =
+      chapterId === 'world'
+        ? (campaignProgress.completedWorldStages[side] ?? []).includes(stageId)
+        : (campaignProgress.completedStages[side] ?? []).includes(stageId);
+
+    if (!alreadyCompleted) {
+      const unlockCardId = getCampaignUnlockCardForStage(side, chapterId, stageId);
+      if (unlockCardId) {
+        setLastCampaignCardGrant(grantCampaignStageCard(unlockCardId));
+      } else {
+        setLastCampaignCardGrant(null);
+      }
+    } else {
+      setLastCampaignCardGrant(null);
+    }
+
     setCampaignProgress((prevProgress) => {
+      if (chapterId === 'world') {
+        const existingWorld = prevProgress.completedWorldStages[side] ?? [];
+        if (existingWorld.includes(stageId)) {
+          return prevProgress;
+        }
+        const updated: CampaignProgress = {
+          ...prevProgress,
+          completedWorldStages: {
+            ...prevProgress.completedWorldStages,
+            [side]: [...existingWorld, stageId].sort((a, b) => a - b),
+          },
+        };
+        saveCampaignProgress(updated);
+        return updated;
+      }
+
       const existing = prevProgress.completedStages[side] ?? [];
       if (existing.includes(stageId)) {
         return prevProgress;
@@ -2227,19 +3752,32 @@ export default function App() {
       return updated;
     });
 
-    const sideStages = getCampaignStagesBySide(side);
-    const finalStageId = sideStages[sideStages.length - 1]?.id;
-    if (side === 'resistance' && finalStageId !== undefined && stageId === finalStageId) {
-      setCampaignCutscene({
-        kind: 'finale',
-        lines: RESISTANCE_FINALE_DIALOGUE,
-      });
+    const chapterStages = getCampaignStagesBySide(side, chapterId);
+    const finalStageId = chapterStages[chapterStages.length - 1]?.id;
+    if (finalStageId !== undefined && stageId === finalStageId) {
+      const isDarkSide = side === 'dark_side';
+      if (chapterId === 'world') {
+        setCampaignCutscene({
+          kind: 'world_finale',
+          lines: isDarkSide ? DARK_WORLD_FINALE_DIALOGUE : WORLD_FINALE_DIALOGUE,
+        });
+      } else {
+        setCampaignCutscene({
+          kind: 'finale',
+          lines: isDarkSide ? DARK_FINALE_DIALOGUE : RESISTANCE_FINALE_DIALOGUE,
+        });
+      }
     }
   };
 
-  // Next round transition & defeat/turn-limit verification
+  // Next round transition, mandatory specialist loss, reinforcements & turn-limit verification
   const handleNextRound = () => {
     sound.playSelect();
+    if (gameState.mode === 'pvp_online') {
+      setOnlineSyncMeta((prev) => ({ ...prev, myNextRoundReady: true }));
+      onlineClient.confirmNextRound();
+      return;
+    }
     clearAnimationTimers();
     setActiveAnimation(null);
     setActiveVfx(null);
@@ -2249,14 +3787,39 @@ export default function App() {
     setInspectModal(null);
     setAutoPlay(false);
 
-    // At battle_ended, surviving battlefield cards have already returned to hand via finalizeBattle.
-    const p1Remaining = gameState.player1.hand.length;
+    // At battle_ended, surviving hand cards have returned to hand and surviving pre-deployed allies remain on the table.
+    const p1PredeployedRemaining = gameState.predeployedAllies?.length ?? 0;
+    const p1Remaining = gameState.player1.hand.length + p1PredeployedRemaining;
     const p2Remaining = gameState.player2.hand.length;
     const p1Empty = p1Remaining === 0;
     const p2Empty = p2Remaining === 0;
 
+    // 1. Check mandatory specialist destruction (instant defeat on escort missions)
+    const lostVipName = getLostMandatorySpecialistName(gameState);
+    if (lostVipName) {
+      sound.playDefeat();
+      finalizeBattleEconomy('loss');
+      setGameState((prev) => ({
+        ...prev,
+        phase: 'game_over',
+        winner: 'player2',
+        defeatReason: 'vip_lost',
+        vipLostCardName: lostVipName,
+        finalCardCounts: { player1: p1Remaining, player2: p2Remaining },
+        battleLog: [
+          ...prev.battleLog,
+          createLogEntry(
+            'fail',
+            `Обязательный специалист «${lostVipName}» погиб в бою — объект потерян!`
+          ),
+        ],
+      }));
+      return;
+    }
+
     if (p1Empty && p2Empty) {
       sound.playDefeat();
+      finalizeBattleEconomy('draw');
       setGameState((prev) => ({
         ...prev,
         phase: 'game_over',
@@ -2280,7 +3843,10 @@ export default function App() {
       }
 
       if (winner === 'player1') {
+        finalizeBattleEconomy('win');
         recordCampaignStageVictory();
+      } else {
+        finalizeBattleEconomy('loss');
       }
 
       setGameState((prev) => ({
@@ -2297,6 +3863,7 @@ export default function App() {
     if (gameState.roundNumber >= MAX_BATTLE_ROUNDS) {
       if (p1Remaining > p2Remaining) {
         sound.playVictory();
+        finalizeBattleEconomy('win');
         recordCampaignStageVictory();
         setGameState((prev) => ({
           ...prev,
@@ -2318,6 +3885,7 @@ export default function App() {
         } else {
           sound.playDefeat();
         }
+        finalizeBattleEconomy('loss');
         setGameState((prev) => ({
           ...prev,
           phase: 'game_over',
@@ -2334,6 +3902,7 @@ export default function App() {
         }));
       } else {
         sound.playDefeat();
+        finalizeBattleEconomy('draw');
         setGameState((prev) => ({
           ...prev,
           phase: 'game_over',
@@ -2352,52 +3921,323 @@ export default function App() {
       return;
     }
 
-    // Start next round
-    setGameState((prev) => ({
-      ...prev,
-      phase: 'p1_select',
-      roundNumber: prev.roundNumber + 1,
-      activeBattleQueue: [],
-      currentTurnIndex: 0,
-      player1: {
-        ...prev.player1,
-        selectedCardIds: [],
-      },
-      player2: {
-        ...prev.player2,
-        selectedCardIds: [],
-      },
-      battleLog: [
+    // Start next round (check mid-battle reinforcements and pre-lock mandatory specialist)
+    const nextRound = gameState.roundNumber + 1;
+    const activeStage = getActiveCampaignStage(gameState);
+
+    let pendingPlayerReinforcementTitle: string | null = null;
+    let pendingPlayerReinforcementMsg: string | null = null;
+    let pendingEnemyReinforcementTitle: string | null = null;
+    let pendingEnemyReinforcementMsg: string | null = null;
+
+    if (activeStage?.reinforcementEvent?.triggerOnRound === nextRound) {
+      pendingPlayerReinforcementTitle = activeStage.reinforcementEvent.title;
+      pendingPlayerReinforcementMsg = activeStage.reinforcementEvent.message;
+    }
+    if (activeStage?.enemyReinforcementEvent?.triggerOnRound === nextRound) {
+      pendingEnemyReinforcementTitle = activeStage.enemyReinforcementEvent.title;
+      pendingEnemyReinforcementMsg = activeStage.enemyReinforcementEvent.message;
+    }
+
+    setGameState((prev) => {
+      const stageInPrev = getActiveCampaignStage(prev);
+      let nextP1Hand = [...prev.player1.hand];
+      let nextP2Hand = [...prev.player2.hand];
+      const nextLogs = [
         ...prev.battleLog,
         createLogEntry(
           'info',
-          `=== НАЧАЛО ХОДА #${prev.roundNumber + 1} из ${MAX_BATTLE_ROUNDS} === Выберите карты для нового противостояния.`
+          `=== НАЧАЛО ХОДА #${nextRound} из ${MAX_BATTLE_ROUNDS} === Выберите карты для нового противостояния.`
         ),
-      ],
-    }));
+      ];
+
+      if (stageInPrev?.reinforcementEvent?.triggerOnRound === nextRound) {
+        const existingP1Ids = new Set([
+          ...nextP1Hand.map((c) => c.id),
+          ...prev.player1.discard.map((c) => c.id),
+        ]);
+        const arrivals = applyPlayerCardUpgrades(
+          resolveCampaignCards(stageInPrev.reinforcementEvent.cardIds).filter(
+            (c) => !existingP1Ids.has(c.id)
+          )
+        );
+        if (arrivals.length > 0) {
+          nextP1Hand = [...nextP1Hand, ...arrivals];
+        }
+        nextLogs.push(
+          createLogEntry('info', stageInPrev.reinforcementEvent.message)
+        );
+      }
+
+      if (stageInPrev?.enemyReinforcementEvent?.triggerOnRound === nextRound) {
+        const existingP2Ids = new Set([
+          ...nextP2Hand.map((c) => c.id),
+          ...prev.player2.discard.map((c) => c.id),
+        ]);
+        const enemyArrivals = resolveCampaignCards(
+          stageInPrev.enemyReinforcementEvent.cardIds
+        ).filter((c) => !existingP2Ids.has(c.id));
+        if (enemyArrivals.length > 0) {
+          nextP2Hand = [...nextP2Hand, ...enemyArrivals];
+        }
+        nextLogs.push(
+          createLogEntry('fail', stageInPrev.enemyReinforcementEvent.message)
+        );
+      }
+
+      const mandatoryId = stageInPrev?.mandatoryPlayerCardId;
+      const hasMandatoryInHand =
+        Boolean(mandatoryId) && nextP1Hand.some((c) => c.id === mandatoryId);
+
+      return {
+        ...prev,
+        phase: 'p1_select',
+        roundNumber: nextRound,
+        activeBattleQueue: [],
+        currentTurnIndex: 0,
+        player1: {
+          ...prev.player1,
+          hand: nextP1Hand,
+          selectedCardIds: hasMandatoryInHand && mandatoryId ? [mandatoryId] : [],
+        },
+        player2: {
+          ...prev.player2,
+          hand: nextP2Hand,
+          selectedCardIds: [],
+        },
+        battleLog: nextLogs,
+      };
+    });
+
+    if (activeStage && pendingPlayerReinforcementTitle) {
+      const comicLines = buildMidBattleComicDialogue(
+        activeStage,
+        'player_reinforcement'
+      );
+      lastAnnouncedTurnRef.current = `${nextRound}-p1_select`;
+      if (comicLines.length > 0) {
+        setCampaignCutscene({
+          kind: 'mid_battle_event',
+          stage: activeStage,
+          kicker: `${activeStage.title} · Ход ${nextRound}`,
+          title: pendingPlayerReinforcementTitle,
+          lines: comicLines,
+        });
+      } else {
+        const key = `${nextRound}-p1-reinf`;
+        setTurnBanner({
+          key,
+          title: pendingPlayerReinforcementTitle,
+          subtitle: pendingPlayerReinforcementMsg ?? undefined,
+          side: gameState.player1.side,
+        });
+        if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+        bannerTimerRef.current = setTimeout(() => {
+          setTurnBanner(null);
+        }, 2800);
+      }
+    } else if (activeStage && pendingEnemyReinforcementTitle) {
+      const comicLines = buildMidBattleComicDialogue(
+        activeStage,
+        'enemy_ambush'
+      );
+      lastAnnouncedTurnRef.current = `${nextRound}-p1_select`;
+      if (comicLines.length > 0) {
+        setCampaignCutscene({
+          kind: 'mid_battle_event',
+          stage: activeStage,
+          kicker: `${activeStage.title} · Ход ${nextRound}`,
+          title: pendingEnemyReinforcementTitle,
+          lines: comicLines,
+        });
+      } else {
+        const key = `${nextRound}-p2-reinf`;
+        setTurnBanner({
+          key,
+          title: pendingEnemyReinforcementTitle,
+          subtitle: pendingEnemyReinforcementMsg ?? undefined,
+          side: gameState.player2.side,
+        });
+        if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+        bannerTimerRef.current = setTimeout(() => {
+          setTurnBanner(null);
+        }, 2800);
+      }
+    }
   };
 
-  const resistanceStages = getCampaignStagesBySide('resistance');
+  const resistanceStages = getCampaignStagesBySide('resistance', 'citadel');
+  const worldStages = getCampaignStagesBySide('resistance', 'world');
+  const darkStages = getCampaignStagesBySide('dark_side', 'citadel');
+  const darkWorldStages = getCampaignStagesBySide('dark_side', 'world');
   const resistanceCompletedIds =
     campaignProgress.completedStages.resistance ?? [];
+  const worldCompletedIds =
+    campaignProgress.completedWorldStages.resistance ?? [];
+  const darkCompletedIds =
+    campaignProgress.completedStages.dark_side ?? [];
+  const darkWorldCompletedIds =
+    campaignProgress.completedWorldStages.dark_side ?? [];
+  const isResistanceWorldUnlocked = isWorldCampaignUnlocked(
+    campaignProgress,
+    'resistance'
+  );
+  const isDarkWorldUnlocked = isWorldCampaignUnlocked(
+    campaignProgress,
+    'dark_side'
+  );
+
+  // Automatically connect/register guest player via server session cookie
+  if (authStatus !== 'ready') {
+    return (
+      <div className="min-h-dvh w-full bg-[#060a10] text-[#eef5fb] flex items-center justify-center p-4">
+        <div className="w-full max-w-sm steel-plate rounded-[6px] border border-[#324a5e] p-6 text-center space-y-4">
+          <div className="font-display text-lg font-bold uppercase tracking-[0.08em] text-[#8ad8f0]">
+            Тактическая битва
+          </div>
+          {authStatus === 'loading' ? (
+            <div className="space-y-2">
+              <div className="mx-auto w-7 h-7 rounded-full border-2 border-[#7fd0ea] border-t-transparent animate-spin" />
+              <p className="text-xs text-[#9eb4c7]">
+                Загрузка профиля и колод с сервера...
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-[#fca5a5]">
+                {authError || 'Не удалось подключиться к серверу игры.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthStatus('loading');
+                  void bootstrapAutoAuth();
+                }}
+                className="px-4 py-2 rounded-[4px] bg-[#163a4a] hover:bg-[#1e4d63] border border-[#6ec4e0] text-xs font-display font-semibold uppercase tracking-[0.06em] text-[#eef8fc] cursor-pointer"
+              >
+                Повторить подключение
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // Render Main Menu
   if (gameState.phase === 'menu') {
+    const campaignCompletedTotal =
+      resistanceCompletedIds.length +
+      worldCompletedIds.length +
+      darkCompletedIds.length +
+      darkWorldCompletedIds.length;
     return (
       <>
         <MainMenu
+          profile={userProfile}
           hasSavedGame={hasSavedSession}
           savedGameLabel={savedGameLabel}
-          campaignCompletedCount={resistanceCompletedIds.length}
-          campaignTotalStages={resistanceStages.length}
+          campaignCompletedCount={campaignCompletedTotal}
+          campaignTotalStages={
+            resistanceStages.length +
+            worldStages.length +
+            darkStages.length +
+            darkWorldStages.length
+          }
+          onOpenProfile={() => setIsProfileOpen(true)}
+          onOpenShop={() =>
+            setShopModal({ isOpen: true, tab: 'chest', petId: null })
+          }
+          onOpenShopTab={(tab) =>
+            setShopModal({ isOpen: true, tab, petId: null })
+          }
+          onOpenDailyRewards={() =>
+            setShopModal({ isOpen: true, tab: 'chest', petId: null })
+          }
+          onOpenRewardsHub={() => setRewardsHubOpen(true)}
+          onOpenPets={() => setIsPetSelectorOpen(true)}
+          onOpenShopPet={(petId) =>
+            setShopModal({ isOpen: true, tab: 'pets', petId })
+          }
           onOpenCampaign={handleOpenCampaign}
+          onOpenTraining={handleOpenTraining}
+          onOpenEncyclopedia={handleOpenEncyclopedia}
           onOpenDeckBuilder={handleOpenDeckBuilder}
-          onOpenCardsCatalog={handleOpenCardsCatalog}
           onNewGame={handleStartNewGame}
+          onOpenOnlineLobby={(format, side) => {
+            sound.playSelect();
+            setOnlineLobbyModal({
+              isOpen: true,
+              initialFormat: format,
+              initialSide: side,
+            });
+          }}
           onResumeGame={handleResumeGame}
           onOpenRules={() => setIsRulesOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+        />
+        <OnlineLobbyModal
+          isOpen={onlineLobbyModal.isOpen}
+          room={onlineRoom}
+          initialFormat={onlineLobbyModal.initialFormat}
+          initialSide={onlineLobbyModal.initialSide}
+          onOpenDeckBuilder={(side) => {
+            returnToOnlineLobbyAfterDeckRef.current = true;
+            setOnlineLobbyModal((prev) => ({ ...prev, isOpen: false }));
+            handleOpenDeckBuilder(side);
+          }}
+          onClose={() =>
+            setOnlineLobbyModal((prev) => ({ ...prev, isOpen: false }))
+          }
         />
         <RulesModal isOpen={isRulesOpen} onClose={() => setIsRulesOpen(false)} />
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          onOpenEmulator={handleOpenEmulator}
+          onOpenRules={() => setIsRulesOpen(true)}
+        />
+        <ProfileModal
+          isOpen={isProfileOpen}
+          profile={userProfile}
+          onSaveProfile={handleSaveUserProfile}
+          onResetAllProgress={handleResetAllProgress}
+          onLogout={handleLogout}
+          onClose={() => setIsProfileOpen(false)}
+        />
+        <SupplyShopModal
+          isOpen={shopModal.isOpen}
+          initialTab={shopModal.tab}
+          initialPetId={shopModal.petId}
+          profile={userProfile}
+          onUpdateProfileFrame={(frameId) =>
+            handleSaveUserProfile({ ...userProfile, frameId })
+          }
+          onClose={() =>
+            setShopModal((prev) => ({ ...prev, isOpen: false, petId: null }))
+          }
+        />
+        <RewardsHubModal
+          isOpen={rewardsHubOpen}
+          campaignCompletedCount={campaignCompletedTotal}
+          onClose={() => setRewardsHubOpen(false)}
+        />
+        <LevelUpModal
+          reward={pendingLevelUpReward}
+          onClose={() => setPendingLevelUpReward(null)}
+        />
+        <PetSelectorModal
+          isOpen={isPetSelectorOpen}
+          onClose={() => setIsPetSelectorOpen(false)}
+          onOpenShopPets={(petId) => {
+            setIsPetSelectorOpen(false);
+            setShopModal({ isOpen: true, tab: 'pets', petId });
+          }}
+        />
+        <NicknameOnboardingModal
+          isOpen={showOnboarding}
+          onComplete={handleCompleteOnboarding}
+        />
       </>
     );
   }
@@ -2412,40 +4252,66 @@ export default function App() {
           onSaveDecks={handleSaveCustomDecks}
           onBackToMenu={handleQuitToMenu}
           onOpenRules={() => setIsRulesOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenPets={() => setIsPetSelectorOpen(true)}
+          onOpenShopTab={(tab) =>
+            setShopModal({ isOpen: true, tab, petId: null })
+          }
         />
         <RulesModal isOpen={isRulesOpen} onClose={() => setIsRulesOpen(false)} />
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          onOpenEmulator={handleOpenEmulator}
+          onOpenRules={() => setIsRulesOpen(true)}
+        />
+        <SupplyShopModal
+          isOpen={shopModal.isOpen}
+          initialTab={shopModal.tab}
+          initialPetId={shopModal.petId}
+          profile={userProfile}
+          onUpdateProfileFrame={(frameId) =>
+            handleSaveUserProfile({ ...userProfile, frameId })
+          }
+          onClose={() =>
+            setShopModal((prev) => ({ ...prev, isOpen: false, petId: null }))
+          }
+        />
+        <PetSelectorModal
+          isOpen={isPetSelectorOpen}
+          onClose={() => setIsPetSelectorOpen(false)}
+          onOpenShopPets={(petId) => {
+            setIsPetSelectorOpen(false);
+            setShopModal({ isOpen: true, tab: 'pets', petId });
+          }}
+        />
       </>
     );
   }
 
-  // Render Race Cards Encyclopedia
-  if (gameState.phase === 'cards_catalog') {
+  // Render Card Encyclopedia Mode (Full Faction Archive & Hidden Spells)
+  if (gameState.phase === 'encyclopedia') {
     return (
       <>
-        <CardsCatalog
-          onInspectCard={(card, ownerLabel) => {
-            sound.playSelect();
-            setInspectModal({
-              card,
-              mode: 'inspect',
-              ownerLabel,
-              showRuleDetails: true,
-            });
-          }}
+        <CardEncyclopedia
           onBackToMenu={handleQuitToMenu}
           onOpenRules={() => setIsRulesOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
         />
         <RulesModal isOpen={isRulesOpen} onClose={() => setIsRulesOpen(false)} />
-        <CardInspectModal
-          inspectState={inspectModal}
-          isSelected={false}
-          selectedCount={0}
-          maxSelectable={3}
-          onConfirmSelect={() => setInspectModal(null)}
-          onClose={() => setInspectModal(null)}
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          onOpenEmulator={handleOpenEmulator}
+          onOpenRules={() => setIsRulesOpen(true)}
         />
       </>
     );
+  }
+
+  // Render Headless Battle Emulator & Statistics Tables
+  if (gameState.phase === 'emulator') {
+    return <EmulatorView onBackToMenu={handleQuitToMenu} />;
   }
 
   // Render Campaign Faction Selection
@@ -2455,38 +4321,99 @@ export default function App() {
         <CampaignFactionSelect
           resistanceCompletedCount={resistanceCompletedIds.length}
           resistanceTotalStages={resistanceStages.length}
+          worldCompletedCount={worldCompletedIds.length}
+          worldTotalStages={worldStages.length}
+          isWorldUnlocked={isResistanceWorldUnlocked}
+          darkCompletedCount={darkCompletedIds.length}
+          darkTotalStages={darkStages.length}
+          darkWorldCompletedCount={darkWorldCompletedIds.length}
+          darkWorldTotalStages={darkWorldStages.length}
+          isDarkWorldUnlocked={isDarkWorldUnlocked}
           onSelectFaction={handleSelectCampaignFaction}
           onBackToMenu={handleQuitToMenu}
           onOpenRules={() => setIsRulesOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
         />
         <RulesModal isOpen={isRulesOpen} onClose={() => setIsRulesOpen(false)} />
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          onOpenEmulator={handleOpenEmulator}
+          onOpenRules={() => setIsRulesOpen(true)}
+        />
+      </>
+    );
+  }
+
+  // Render Training Base Race Selection
+  if (gameState.phase === 'training_select') {
+    return (
+      <>
+        <TrainingSelectScreen
+          onSelectRace={handleStartTraining}
+          onBackToMenu={handleQuitToMenu}
+          onOpenRules={() => setIsRulesOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+        />
+        <RulesModal isOpen={isRulesOpen} onClose={() => setIsRulesOpen(false)} />
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          onOpenEmulator={handleOpenEmulator}
+          onOpenRules={() => setIsRulesOpen(true)}
+        />
       </>
     );
   }
 
   // Render Campaign Map
   if (gameState.phase === 'campaign_map') {
-    const mapStages = getCampaignStagesBySide(selectedCampaignSide);
-    const completedForSide =
+    const citadelStagesForSide = getCampaignStagesBySide(
+      selectedCampaignSide,
+      'citadel'
+    );
+    const worldStagesForSide = getCampaignStagesBySide(
+      selectedCampaignSide,
+      'world'
+    );
+    const citadelCompletedForSide =
       campaignProgress.completedStages[selectedCampaignSide] ?? [];
+    const worldCompletedForSide =
+      campaignProgress.completedWorldStages[selectedCampaignSide] ?? [];
+    const mapStages = getCampaignStagesBySide(
+      selectedCampaignSide,
+      selectedCampaignChapter
+    );
+    const completedForChapter =
+      selectedCampaignChapter === 'world'
+        ? worldCompletedForSide
+        : citadelCompletedForSide;
+    const worldUnlockedForSide = isWorldCampaignUnlocked(
+      campaignProgress,
+      selectedCampaignSide
+    );
 
     return (
       <>
         <CampaignMap
           side={selectedCampaignSide}
+          chapterId={selectedCampaignChapter}
+          onSelectChapter={handleSelectCampaignChapter}
+          isWorldUnlocked={worldUnlockedForSide}
+          citadelCompletedCount={citadelCompletedForSide.length}
+          citadelTotalStages={citadelStagesForSide.length}
+          worldCompletedCount={worldCompletedForSide.length}
+          worldTotalStages={worldStagesForSide.length}
           stages={mapStages}
-          completedStageIds={completedForSide}
+          completedStageIds={completedForChapter}
           onStartStage={handleRequestCampaignStage}
           onOpenPrologue={
-            selectedCampaignSide === 'resistance'
+            selectedCampaignChapter === 'citadel' || worldUnlockedForSide
               ? handleOpenPrologueCutscene
               : undefined
           }
-          onOpenFinale={
-            selectedCampaignSide === 'resistance'
-              ? handleOpenFinaleCutscene
-              : undefined
-          }
+          onOpenFinale={handleOpenFinaleCutscene}
+          onResetAllCampaigns={handleResetAllCampaigns}
           onInspectCard={(card, ownerLabel) => {
             sound.playSelect();
             setInspectModal({
@@ -2498,8 +4425,15 @@ export default function App() {
           onBackToFactions={handleOpenCampaign}
           onBackToMenu={handleQuitToMenu}
           onOpenRules={() => setIsRulesOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
         />
         <RulesModal isOpen={isRulesOpen} onClose={() => setIsRulesOpen(false)} />
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          onOpenEmulator={handleOpenEmulator}
+          onOpenRules={() => setIsRulesOpen(true)}
+        />
         <CardInspectModal
           inspectState={inspectModal}
           isSelected={false}
@@ -2508,64 +4442,111 @@ export default function App() {
           onConfirmSelect={() => setInspectModal(null)}
           onClose={() => setInspectModal(null)}
         />
-        {campaignCutscene && (
-          <CampaignCutsceneOverlay
-            lines={campaignCutscene.lines}
-            headerKicker={
-              campaignCutscene.kind === 'prologue'
-                ? 'Пролог · Кампания Сопротивления'
-                : campaignCutscene.kind === 'finale'
-                ? 'Финал кампании · Победа Сопротивления'
-                : `${campaignCutscene.stage.actTitle} · Этап ${campaignCutscene.stage.id}`
-            }
-            headerTitle={
-              campaignCutscene.kind === 'prologue'
-                ? 'Нападение на лагерь Сопротивления'
-                : campaignCutscene.kind === 'finale'
-                ? 'Демон повержен'
-                : campaignCutscene.stage.title
-            }
-            finalActionLabel={
-              campaignCutscene.kind === 'prologue'
-                ? 'На карту боевых действий'
-                : campaignCutscene.kind === 'finale'
-                ? 'Вернуться на карту'
-                : 'В бой!'
-            }
-            finalActionVariant={
-              campaignCutscene.kind === 'pre_battle' ? 'emerald' : 'primary'
-            }
-            finalActionIcon={
-              campaignCutscene.kind === 'pre_battle'
-                ? 'battle'
-                : campaignCutscene.kind === 'finale'
-                ? 'trophy'
-                : 'continue'
-            }
-            cancelLabel={
-              campaignCutscene.kind === 'pre_battle' ? 'К карте' : undefined
-            }
-            onCancel={
-              campaignCutscene.kind === 'pre_battle'
-                ? () => {
-                    sound.playSelect();
-                    setCampaignCutscene(null);
-                  }
-                : undefined
-            }
-            onComplete={() => {
-              sound.playSelect();
-              if (campaignCutscene.kind === 'prologue') {
-                markPrologueSeen();
-                setCampaignCutscene(null);
-              } else if (campaignCutscene.kind === 'finale') {
-                setCampaignCutscene(null);
-              } else {
-                handleStartCampaignStage(campaignCutscene.stage);
+        {campaignCutscene && (() => {
+          const cutscene = campaignCutscene;
+          const isDarkMapCutscene = selectedCampaignSide === 'dark_side';
+          return (
+            <CampaignCutsceneOverlay
+              lines={cutscene.lines}
+              stage={
+                cutscene.kind === 'pre_battle' ||
+                cutscene.kind === 'mid_battle_event'
+                  ? cutscene.stage
+                  : undefined
               }
-            }}
-          />
-        )}
+              headerKicker={
+                cutscene.kind === 'pre_battle'
+                  ? `${cutscene.stage.actTitle} · Этап ${cutscene.stage.id}`
+                  : cutscene.kind === 'mid_battle_event'
+                  ? cutscene.kicker
+                  : cutscene.kind === 'prologue'
+                  ? isDarkMapCutscene
+                    ? 'Пролог · Кампания Тёмной стороны'
+                    : 'Пролог · Кампания Сопротивления'
+                  : cutscene.kind === 'world_prologue'
+                  ? isDarkMapCutscene
+                    ? 'Глава II · Диверсии Тьмы'
+                    : 'Глава II · Спустя 3 месяца'
+                  : cutscene.kind === 'finale'
+                  ? isDarkMapCutscene
+                    ? 'Финал главы I · Осада Цитадели'
+                    : 'Финал главы I · Победа Сопротивления'
+                  : isDarkMapCutscene
+                  ? 'Финал Мировой кампании Тьмы'
+                  : 'Финал Мировой кампании'
+              }
+              headerTitle={
+                cutscene.kind === 'pre_battle'
+                  ? cutscene.stage.title
+                  : cutscene.kind === 'mid_battle_event'
+                  ? cutscene.title
+                  : cutscene.kind === 'prologue'
+                  ? isDarkMapCutscene
+                    ? 'Открытие портала Бездны'
+                    : 'Нападение на лагерь Сопротивления'
+                  : cutscene.kind === 'world_prologue'
+                  ? isDarkMapCutscene
+                    ? 'Четверо уцелевших в тени'
+                    : 'Новая угроза: Эхо Тьмы'
+                  : cutscene.kind === 'finale'
+                  ? isDarkMapCutscene
+                    ? 'Из пепла Цитадели'
+                    : 'Демон повержен'
+                  : isDarkMapCutscene
+                  ? 'Торжество вечной ночи'
+                  : 'Сеть аномалий уничтожена'
+              }
+              finalActionLabel={
+                cutscene.kind === 'pre_battle' ||
+                cutscene.kind === 'mid_battle_event'
+                  ? 'В бой!'
+                  : cutscene.kind === 'prologue'
+                  ? 'На карту боевых действий'
+                  : cutscene.kind === 'world_prologue'
+                  ? 'На Карту мира'
+                  : 'Вернуться на карту'
+              }
+              finalActionVariant={
+                cutscene.kind === 'pre_battle' ||
+                cutscene.kind === 'mid_battle_event'
+                  ? 'emerald'
+                  : 'primary'
+              }
+              finalActionIcon={
+                cutscene.kind === 'pre_battle' ||
+                cutscene.kind === 'mid_battle_event'
+                  ? 'battle'
+                  : cutscene.kind === 'finale' ||
+                    cutscene.kind === 'world_finale'
+                  ? 'trophy'
+                  : 'continue'
+              }
+              cancelLabel={cutscene.kind === 'pre_battle' ? 'К карте' : undefined}
+              onCancel={
+                cutscene.kind === 'pre_battle'
+                  ? () => {
+                      sound.playSelect();
+                      setCampaignCutscene(null);
+                    }
+                  : undefined
+              }
+              onComplete={() => {
+                sound.playSelect();
+                if (cutscene.kind === 'pre_battle') {
+                  handleStartCampaignStage(cutscene.stage);
+                } else if (cutscene.kind === 'prologue') {
+                  markPrologueSeen();
+                  setCampaignCutscene(null);
+                } else if (cutscene.kind === 'world_prologue') {
+                  markWorldPrologueSeen();
+                  setCampaignCutscene(null);
+                } else {
+                  setCampaignCutscene(null);
+                }
+              }}
+            />
+          );
+        })()}
       </>
     );
   }
@@ -2576,7 +4557,6 @@ export default function App() {
       <PassDeviceScreen
         nextPlayerName={gameState.player2.name}
         nextPlayerSide={gameState.player2.side}
-        flipBackground={gameState.player1.side === 'dark_side'}
         onContinue={() => {
           sound.playSelect();
           setGameState((prev) => ({ ...prev, phase: 'p2_select' }));
@@ -2592,13 +4572,47 @@ export default function App() {
   const isEnded = gameState.phase === 'battle_ended';
   const isReady = gameState.phase === 'ready_to_battle';
 
-  const maxSelectP1 = Math.min(3, gameState.player1.hand.length);
+  const p1PredeployedCount = gameState.predeployedAllies?.length ?? 0;
+  const maxSelectP1 = Math.min(
+    Math.max(0, 3 - p1PredeployedCount),
+    gameState.player1.hand.length
+  );
   const maxSelectP2 = Math.min(3, gameState.player2.hand.length);
+
+  const activeTrainingLessonP1 =
+    gameState.training && isP1Turn
+      ? getTrainingRoundLesson(gameState.training.side, gameState.roundNumber)
+      : undefined;
+  const trainingRequiredCardIds = activeTrainingLessonP1
+    ? activeTrainingLessonP1.recommendedPlayerCardIds.filter((id) =>
+        gameState.player1.hand.some((c) => c.id === id)
+      )
+    : [];
+  const trainingLockedOutIds =
+    trainingRequiredCardIds.length > 0
+      ? gameState.player1.hand
+          .filter((c) => !trainingRequiredCardIds.includes(c.id))
+          .map((c) => c.id)
+      : [];
+  const isTrainingSelectionValid =
+    trainingRequiredCardIds.length === 0 ||
+    (gameState.player1.selectedCardIds.length === trainingRequiredCardIds.length &&
+      trainingRequiredCardIds.every((id) =>
+        gameState.player1.selectedCardIds.includes(id)
+      ));
+
+  const isOnlineMatch = gameState.mode === 'pvp_online';
+  const isOnlineSelectionLocked = isOnlineMatch && onlineSyncMeta.myLockedIn;
 
   const canConfirmP1 =
     isP1Turn &&
-    gameState.player1.selectedCardIds.length > 0 &&
-    gameState.player1.selectedCardIds.length <= maxSelectP1;
+    !isOnlineSelectionLocked &&
+    isTrainingSelectionValid &&
+    gameState.player1.selectedCardIds.length <= maxSelectP1 &&
+    (isOnlineMatch
+      ? gameState.player1.selectedCardIds.length === maxSelectP1
+      : gameState.player1.selectedCardIds.length > 0 ||
+        (p1PredeployedCount > 0 && maxSelectP1 === 0));
 
   const canConfirmP2 =
     isP2Turn &&
@@ -2615,33 +4629,53 @@ export default function App() {
     currentCardActing?.owner === 'player1'
       ? gameState.player1.discard
       : gameState.player2.discard;
-  const wizardSpellsHand = actingOwnerHand.filter((c) => c.type === 'magic');
-  const coldCalcEligibleHand = actingOwnerHand.filter(
-    (c) => c.type === 'creature'
-  );
-  const conjurerAvailableSummons = currentCardActing
-    ? getAvailableSummonOptions(
-        ['imp', 'evil_spirit'],
-        currentCardActing.owner,
-        gameState.activeBattleQueue,
-        actingOwnerDiscard
-      )
-    : [];
-  const necromancerEligibleDiscard = actingOwnerDiscard.filter(
-    (c) => c.type === 'creature' && c.rank <= 6 && c.id !== 'necromancer'
-  );
-  const evacuationEligibleCards = currentCardActing
-    ? gameState.activeBattleQueue
-        .filter(
-          (c) =>
-            c.owner === currentCardActing.owner &&
-            !c.isDestroyed &&
-            !c.isEvacuated &&
-            c.instanceId !== currentCardActing.instanceId &&
-            c.card.type === 'creature'
+  const onlineChoiceOptions =
+    isOnlineMatch && onlineSyncMeta.pendingChoice?.owner === 'player1'
+      ? onlineSyncMeta.pendingChoice.options
+      : null;
+  const wizardSpellsHand =
+    onlineChoiceOptions && onlineSyncMeta.pendingChoice?.modalKind === 'wizard'
+      ? onlineChoiceOptions
+      : actingOwnerHand.filter((c) => c.type === 'magic');
+  const coldCalcEligibleHand =
+    onlineChoiceOptions && onlineSyncMeta.pendingChoice?.modalKind === 'cold_calc'
+      ? onlineChoiceOptions
+      : actingOwnerHand.filter((c) => c.type === 'creature');
+  const conjurerAvailableSummons =
+    onlineChoiceOptions && onlineSyncMeta.pendingChoice?.modalKind === 'conjurer'
+      ? onlineChoiceOptions
+      : currentCardActing
+      ? getAvailableSummonOptions(
+          currentCardActing.card.id === 'quantum_constructor'
+            ? ['sapper_drone', 'stealth_probe']
+            : ['imp', 'evil_spirit'],
+          currentCardActing.owner,
+          gameState.activeBattleQueue,
+          actingOwnerDiscard
         )
-        .map((c) => c.card)
-    : [];
+      : [];
+  const necromancerEligibleDiscard =
+    onlineChoiceOptions && onlineSyncMeta.pendingChoice?.modalKind === 'necromancer'
+      ? onlineChoiceOptions
+      : actingOwnerDiscard.filter(
+          (c) => c.type === 'creature' && c.rank <= 6 && c.id !== 'necromancer'
+        );
+  const evacuationEligibleCards =
+    onlineChoiceOptions && onlineSyncMeta.pendingChoice?.modalKind === 'evacuation'
+      ? onlineChoiceOptions
+      : currentCardActing
+      ? gameState.activeBattleQueue
+          .filter(
+            (c) =>
+              c.owner === currentCardActing.owner &&
+              !c.isDestroyed &&
+              !c.isEvacuated &&
+              !c.isPredeployedAlly &&
+              c.instanceId !== currentCardActing.instanceId &&
+              c.card.type === 'creature'
+          )
+          .map((c) => c.card)
+      : [];
 
   // Opposing battlefield rows arranged left-to-right by slotIndex
   const player2BattleCards = gameState.activeBattleQueue
@@ -2662,11 +4696,17 @@ export default function App() {
         (c) => c.owner === 'player2' && !c.isDestroyed && !c.isEvacuated
       ).length
     : 0;
-  const p1LiveForces = gameState.player1.hand.length + activeP1FieldCount;
+  const p1LiveForces =
+    gameState.player1.hand.length +
+    (isResolving ? activeP1FieldCount : p1PredeployedCount);
   const p2LiveForces = gameState.player2.hand.length + activeP2FieldCount;
   const totalLiveForces = Math.max(1, p1LiveForces + p2LiveForces);
   const p1ForcePct = Math.round((p1LiveForces / totalLiveForces) * 100);
   const isP1Resistance = gameState.player1.side === 'resistance';
+  const isP1Cyber = gameState.player1.side === 'cyber_aliens';
+  const isP2Resistance = gameState.player2.side === 'resistance';
+  const isP2Cyber = gameState.player2.side === 'cyber_aliens';
+  const isEnemySideHidden = Boolean(gameState.isEnemySideHidden);
 
   // Round-end summary counts
   const p1RoundLosses = isEnded
@@ -2681,25 +4721,35 @@ export default function App() {
     : 0;
 
   return (
-    <div className="h-dvh w-screen overflow-hidden bg-[#090b0e] text-[#e6dac9] flex flex-col font-sans select-none">
+    <div className="h-dvh w-screen overflow-hidden bg-[#080c12] text-[#eef5fb] flex flex-col font-sans select-none">
       {/* Slim Fixed Brushed-Steel Command Header Bar */}
-      <header className="h-10 sm:h-11 landscape-sm:h-8 px-3 sm:px-4 landscape-sm:px-2 steel-bar border-x-0 border-t-0 border-b-[#343d47] flex items-center justify-between gap-2 z-40 shrink-0">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      <header className="h-10 sm:h-11 landscape-sm:h-8 px-2 sm:px-4 landscape-sm:px-2 steel-bar border-x-0 border-t-0 border-b-[#364b60] flex items-center justify-between gap-1.5 sm:gap-2 z-40 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
           <GameButton
             variant="secondary"
             size="xs"
             onClick={
-              gameState.campaign ? handleReturnToCampaignMap : handleQuitToMenu
+              gameState.training
+                ? handleOpenTraining
+                : gameState.campaign
+                ? handleReturnToCampaignMap
+                : handleQuitToMenu
             }
             className="shrink-0"
           >
-            {gameState.campaign ? '← Карта' : '← Меню'}
+            {gameState.training
+              ? '← База'
+              : gameState.campaign
+              ? '← Карта'
+              : '← Меню'}
           </GameButton>
-          <div className="h-4 w-px bg-[#38414b] shrink-0" />
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <h1 className="font-display text-xs sm:text-sm font-semibold text-[#efe5d7] uppercase tracking-[0.1em] truncate">
-              {gameState.campaign
-                ? `Этап ${gameState.campaign.stageId} · Ход`
+          <div className="hidden sm:block h-4 w-px bg-[#2f4254] shrink-0" />
+          <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+            <h1 className="hidden sm:inline font-display text-xs sm:text-sm font-semibold text-[#eef5fb] uppercase tracking-[0.07em] truncate">
+              {gameState.training
+                ? 'Тренировка · Ход'
+                : gameState.campaign
+                ? `Эт.${gameState.campaign.stageId} · Ход`
                 : gameState.battleFormat === 'custom_15'
                 ? 'Битва · Ход'
                 : gameState.battleFormat === 'all_cards'
@@ -2716,70 +4766,98 @@ export default function App() {
               }
             />
           </div>
-          <span className="text-[11px] font-led text-[#99a6b3] hidden xl:inline shrink-0 uppercase tracking-wider">
+          <span className="text-[11px] font-led text-[#90a6ba] hidden xl:inline shrink-0 uppercase tracking-wider truncate">
             ·{' '}
-            {gameState.campaign
+            {gameState.training
+              ? getTrainingCurriculum(gameState.training.side).mentorName
+              : gameState.campaign
               ? getCampaignStage(
                   gameState.campaign.side,
-                  gameState.campaign.stageId
+                  gameState.campaign.stageId,
+                  gameState.campaign.chapterId ?? 'citadel'
                 )?.title ?? 'Кампания'
               : gameState.mode === 'bot'
               ? 'Против бота'
-              : '2 игрока'}
+              : gameState.mode === 'pvp_online'
+              ? 'По сети 1×1'
+              : 'На одном телефоне'}
           </span>
         </div>
 
-        {/* Center Live Force Balance Gauge */}
+        {/* Center Live Force Balance Gauge (compact on mobile, wide on desktop) */}
         <div
-          title={`Соотношение оставшихся карт: Вы (${p1LiveForces}) против противника (${p2LiveForces})`}
-          className="hidden md:flex items-center gap-2.5 px-2.5 py-1 rounded-[4px] bg-[#0c1015]/90 border border-[#2a333d] shrink-0"
+          title={`Вы ${p1LiveForces} : ${p2LiveForces} Враг`}
+          className="flex items-center gap-1.5 sm:gap-2 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-[4px] bg-[#0a1017]/92 border border-[#2a3b4c] shrink-0"
         >
-          <div className="flex items-center gap-1.5 text-xs">
-            <span
-              className={`font-display uppercase tracking-[0.06em] ${
-                isP1Resistance ? 'text-[#84d2ea]' : 'text-[#ef7c6b]'
-              }`}
-            >
-              Вы
-            </span>
-            <span className="font-led font-bold text-[#f2eae0] tabular-nums">
-              {p1LiveForces}
-            </span>
-          </div>
+          <span
+            className={`font-led text-[11px] sm:text-xs font-bold tabular-nums ${
+              isP1Resistance
+                ? 'text-[#84d2ea]'
+                : isP1Cyber
+                ? 'text-[#5ce6b0]'
+                : 'text-[#ef7c6b]'
+            }`}
+          >
+            {p1LiveForces}
+          </span>
 
-          <div className="w-24 xl:w-32 h-2 rounded-[2px] bg-[#161b22] overflow-hidden flex border border-[#323c47]">
+          <div className="w-12 sm:w-24 xl:w-32 h-1.5 sm:h-2 rounded-[2px] bg-[#101822] overflow-hidden flex border border-[#2f4254]">
             <div
               style={{ width: `${p1ForcePct}%` }}
               className={`h-full transition-all duration-300 ${
                 isP1Resistance
                   ? 'bg-gradient-to-r from-[#2c7d96] to-[#6cd2ee]'
+                  : isP1Cyber
+                  ? 'bg-gradient-to-r from-[#1c7c5c] to-[#4de0ab]'
                   : 'bg-gradient-to-r from-[#8f2924] to-[#e66155]'
               }`}
             />
             <div
               className={`h-full flex-1 transition-all duration-300 ${
-                isP1Resistance
-                  ? 'bg-gradient-to-l from-[#8f2924] to-[#e66155]'
-                  : 'bg-gradient-to-l from-[#2c7d96] to-[#6cd2ee]'
+                isEnemySideHidden
+                  ? 'bg-gradient-to-l from-[#3c4652] to-[#748291]'
+                  : isP2Resistance
+                  ? 'bg-gradient-to-l from-[#2c7d96] to-[#6cd2ee]'
+                  : isP2Cyber
+                  ? 'bg-gradient-to-l from-[#1c7c5c] to-[#4de0ab]'
+                  : 'bg-gradient-to-l from-[#8f2924] to-[#e66155]'
               }`}
             />
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs">
-            <span className="font-led font-bold text-[#f2eae0] tabular-nums">
-              {p2LiveForces}
-            </span>
-            <span
-              className={`font-display uppercase tracking-[0.06em] ${
-                isP1Resistance ? 'text-[#ef7c6b]' : 'text-[#84d2ea]'
-              }`}
-            >
-              Враг
-            </span>
-          </div>
+          <span
+            className={`font-led text-[11px] sm:text-xs font-bold tabular-nums ${
+              isEnemySideHidden
+                ? 'text-[#90a6ba]'
+                : isP2Resistance
+                ? 'text-[#84d2ea]'
+                : isP2Cyber
+                ? 'text-[#5ce6b0]'
+                : 'text-[#ef7c6b]'
+            }`}
+          >
+            {p2LiveForces}
+          </span>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <GameButton
+            variant="secondary"
+            size="xs"
+            onClick={() => {
+              sound.playUiClick();
+              setMobileLogOpen(true);
+            }}
+            className={gameState.training ? '' : 'lg:hidden'}
+            title="Журнал боя"
+            aria-label="Журнал боя"
+          >
+            <ScrollText className="w-3.5 h-3.5 text-[#85d3ed]" />
+            <span className="font-led text-[10px] font-bold tabular-nums">
+              {gameState.battleLog.length}
+            </span>
+          </GameButton>
+
           {gameState.phase !== 'game_over' && (
             <GameButton
               variant="crimson"
@@ -2789,50 +4867,45 @@ export default function App() {
                 setAutoPlay(false);
                 setSurrenderModalOpen(true);
               }}
-              title="Сдаться и выйти из боя"
+              title="Сдаться"
+              aria-label="Сдаться"
             >
               <Flag className="w-3.5 h-3.5" />
-              <span>Сдаться</span>
+              <span className="hidden sm:inline">Сдаться</span>
             </GameButton>
           )}
 
-          <GameButton
-            variant="secondary"
-            size="xs"
-            onClick={() => setMobileLogOpen(true)}
-            className="lg:hidden"
-          >
-            <ScrollText className="w-3.5 h-3.5 text-[#d4c3ad]" />
-            <span>Журнал</span>
-            <span className="led-readout font-led px-1 rounded-[2px] text-[10px] font-bold leading-tight">
-              {gameState.battleLog.length}
-            </span>
-          </GameButton>
-
-          <AudioControlsButton />
-          <FullscreenButton />
-
-          <GameButton
-            variant="secondary"
-            size="xs"
-            onClick={() => setIsRulesOpen(true)}
-          >
-            <BookOpen className="w-3.5 h-3.5 text-[#d9c9b4]" />
-            <span className="hidden sm:inline">Правила</span>
-          </GameButton>
+          <SettingsButton onClick={() => setIsSettingsOpen(true)} />
         </div>
       </header>
 
-      {/* Fixed-Viewport Play Area: Left Battle Log Sidebar (desktop) + Unified Seamless Table */}
-      <main className="flex-1 min-h-0 w-full grid grid-cols-1 lg:grid-cols-[310px_1fr] xl:grid-cols-[350px_1fr] overflow-hidden">
-        {/* LEFT SIDEBAR: BATTLE EVENT LOG (Only element that scrolls) */}
-        <aside className="hidden lg:flex flex-col min-h-0 p-2.5 bg-[#0c0f13]/95 border-r border-[#2b333d] z-10">
-          <BattleLog
-            logs={gameState.battleLog}
-            maxHeight=""
-            className="h-full min-h-0"
+      {/* Fixed-Viewport Play Area: Left Mentor Silhouette (desktop + mobile landscape) / Battle Log Sidebar (desktop) + Unified Seamless Table */}
+      <main
+        className={`flex-1 min-h-0 w-full grid grid-cols-1 ${
+          gameState.training
+            ? 'landscape-sm:grid-cols-[204px_1fr] lg:grid-cols-[320px_1fr] xl:grid-cols-[360px_1fr]'
+            : 'lg:grid-cols-[320px_1fr] xl:grid-cols-[360px_1fr]'
+        } overflow-hidden`}
+      >
+        {/* LEFT SIDEBAR: Standing Mentor Silhouette (in Training Base) OR Battle Event Log */}
+        {gameState.training ? (
+          <TrainingMentorPanel
+            gameState={gameState}
+            onIntroStepChange={handleTrainingIntroStep}
+            onCompleteIntro={handleTrainingCompleteIntro}
+            onStageRecommendedCombo={handleStageRecommendedCombo}
+            onOpenBattleLogDrawer={() => setMobileLogOpen(true)}
+            variant="sidebar"
           />
-        </aside>
+        ) : (
+          <aside className="hidden lg:flex flex-col min-h-0 p-2.5 bg-[#0a1017]/95 border-r border-[#2a3b4c] z-10">
+            <BattleLog
+              logs={gameState.battleLog}
+              maxHeight=""
+              className="h-full min-h-0"
+            />
+          </aside>
+        )}
 
         {/* UNIFIED SEAMLESS GAME TABLE (Zero boxed zones, zero page scroll) */}
         <div
@@ -2841,39 +4914,88 @@ export default function App() {
               '--battle-speed': battleSpeed === 2 ? '0.55' : '1',
             } as React.CSSProperties
           }
-          className={`relative h-full min-h-0 w-full flex flex-col justify-between overflow-hidden px-2 sm:px-5 landscape-sm:px-2 py-1.5 landscape-sm:py-0.5 bg-[#090b0e] ${
+          className={`relative h-full min-h-0 w-full flex flex-col justify-between overflow-hidden px-2 sm:px-5 landscape-sm:px-2 py-1.5 landscape-sm:py-0.5 bg-[#080c12] ${
             battlefieldShaking ? 'animate-battlefield-shake' : ''
           }`}
         >
-          {/* Battlefield background artwork — flipped 180° when Player 1 plays Dark Side */}
-          <div
-            aria-hidden="true"
-            style={{
-              backgroundImage: `url(${DEFAULT_GAME_BACKGROUND})`,
-            }}
-            className={`pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat ${
-              gameState.player1.side === 'dark_side' ? 'rotate-180' : ''
-            }`}
-          />
+          {/* Battlefield background artwork — custom Arena Skin or Player 1 faction bastion */}
+          {(() => {
+            const activeArena = getArenaSkinById(economy.equippedArenaId);
+            const arenaBg = activeArena.isAutoFaction
+              ? getBattlefieldBackgroundBySide(gameState.player1.side)
+              : activeArena.previewImage;
+            return (
+              <>
+                <div
+                  aria-hidden="true"
+                  style={{
+                    backgroundImage: `url(${arenaBg})`,
+                  }}
+                  className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
+                />
+                {!activeArena.isAutoFaction && (
+                  <>
+                    <div
+                      aria-hidden="true"
+                      style={{ background: activeArena.overlayGradient }}
+                      className="pointer-events-none absolute inset-0"
+                    />
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        backgroundImage: `linear-gradient(${activeArena.gridColor} 1px, transparent 1px), linear-gradient(90deg, ${activeArena.gridColor} 1px, transparent 1px)`,
+                        backgroundSize: '42px 42px',
+                      }}
+                      className="pointer-events-none absolute inset-0 opacity-40"
+                    />
+                  </>
+                )}
+              </>
+            );
+          })()}
 
           {/* Living Battlefield Rift Glow & Floating Embers */}
-          <BattlefieldAmbientLayer
-            flipped={gameState.player1.side === 'dark_side'}
+          <BattlefieldAmbientLayer side={gameState.player1.side} />
+
+          {/* Tactical Pet 60fps Canvas Particle & Physics VFX */}
+          <PetBattleCanvasVfx
+            activeEffect={petBattle.activeEffect}
+            originRef={petBattle.originRef}
+            onTriggerCardBounce={triggerPetCardBounce}
+            onTriggerEnemyBurn={triggerPetEnemyBurn}
+            onTriggerEnemyShake={triggerPetEnemyShake}
+            onCompleteEffect={petBattle.clearActiveEffect}
           />
 
           {/* Subtle top/bottom atmospheric vignette keeping the central rift vivid */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#080a0e]/58 via-transparent to-[#080a0e]/64"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#060a10]/58 via-transparent to-[#060a10]/64"
           />
 
           <div className="relative z-10 flex-1 min-h-0 w-full flex flex-col justify-between overflow-visible">
+          {gameState.training && (
+            <TrainingMentorPanel
+              gameState={gameState}
+              onIntroStepChange={handleTrainingIntroStep}
+              onCompleteIntro={handleTrainingCompleteIntro}
+              onStageRecommendedCombo={handleStageRecommendedCombo}
+              onOpenBattleLogDrawer={() => setMobileLogOpen(true)}
+              variant="compact"
+            />
+          )}
           {/* TOP HAND: PLAYER 2 */}
           <HandZone
             cards={gameState.player2.hand}
             selectedCardIds={gameState.player2.selectedCardIds}
             isSelectable={isP2Turn && !gameState.player2.isBot}
             onToggleSelect={(card) => toggleCardSelect('player2', card.id)}
+            onDragToBattlefield={(card) => toggleCardSelect('player2', card.id)}
+            battlefieldDropRef={arenaRef}
+            onDragOverBattlefieldChange={(isOver, card) =>
+              setDragDropStatus({ isOver, card })
+            }
+            canStageMore={gameState.player2.selectedCardIds.length < maxSelectP2}
             onInspectCard={(card) =>
               openHandCardInspect(
                 'player2',
@@ -2894,8 +5016,13 @@ export default function App() {
             }
             isBot={gameState.player2.isBot}
             isOpponent={gameState.mode === 'bot' || !isP2Turn}
+            hideIdentity={isEnemySideHidden}
             isCompactBattle={isReady || isResolving || isEnded}
             hideSelectedFromFan={isP2Turn && !gameState.player2.isBot}
+            fatigueByCardId={gameState.player2.fatigueByCardId}
+            isPetBounce={petBounceActive}
+            isPetBurned={petBurnActive}
+            isPetImpactShake={petEnemyShakeActive}
           />
 
           {/* CENTER ARENA: Open Table Felt / Opposing Battle Lines + Trajectory VFX */}
@@ -2910,9 +5037,11 @@ export default function App() {
                 className="pointer-events-none absolute top-0.5 left-1/2 -translate-x-1/2 z-50 px-3"
               >
                 <div
-                  className={`animate-turn-ticker flex items-center gap-2 px-3.5 py-1 rounded-[4px] bg-[#0d1218]/94 border backdrop-blur-sm shadow-[0_6px_22px_rgba(0,0,0,0.85)] whitespace-nowrap ${
+                  className={`animate-turn-ticker flex items-center gap-2 px-3.5 py-1 rounded-[4px] bg-[#0b1118]/94 border backdrop-blur-sm shadow-[0_6px_22px_rgba(0,0,0,0.85)] whitespace-nowrap ${
                     turnBanner.side === 'dark_side'
                       ? 'border-[#cf4d42]/80'
+                      : turnBanner.side === 'cyber_aliens'
+                      ? 'border-[#34d399]/80'
                       : 'border-[#5fbcd9]/80'
                   }`}
                 >
@@ -2920,6 +5049,8 @@ export default function App() {
                     className={`font-display text-xs sm:text-sm font-bold uppercase tracking-[0.09em] ${
                       turnBanner.side === 'dark_side'
                         ? 'text-[#f59082]'
+                        : turnBanner.side === 'cyber_aliens'
+                        ? 'text-[#6ee7b7]'
                         : 'text-[#8ad9f2]'
                     }`}
                   >
@@ -2927,10 +5058,10 @@ export default function App() {
                   </span>
                   {turnBanner.subtitle && (
                     <>
-                      <span aria-hidden="true" className="text-[#5a6674]">
+                      <span aria-hidden="true" className="text-[#5b7186]">
                         ·
                       </span>
-                      <span className="text-xs text-[#dde4ec] font-medium">
+                      <span className="text-xs text-[#d5e3ef] font-medium">
                         {turnBanner.subtitle}
                       </span>
                     </>
@@ -2942,108 +5073,166 @@ export default function App() {
             {/* Archetype Source-to-Target Trajectory VFX SVG Layer */}
             <BattleVfxLayer vfx={activeVfx} />
 
-            {isReady ? (
-              <div className="w-full grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(256px,1fr)] items-center gap-y-2.5 lg:gap-y-0 relative overflow-visible battle-arena-grid">
+            {(() => {
+              const renderLeftFlankSpacer = () => (
+                <div className="hidden lg:block landscape-sm:block lg:order-1 landscape-sm:order-1" />
+              );
+
+              if (isReady) {
+                return (
+                  <div className="w-full grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(256px,1fr)] items-center gap-y-2 lg:gap-y-0 gap-x-2 relative overflow-visible battle-arena-grid">
+                    <RiftDivider
+                      direction="full"
+                      className="hidden lg:block pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 z-0 opacity-90"
+                    />
+                    {renderLeftFlankSpacer()}
+
+                    {/* Center Stage: Hidden Opposing Cards */}
+                    <div className="order-1 lg:order-2 landscape-sm:order-2 w-full max-w-full flex flex-col items-center justify-center gap-1.5 sm:gap-3 landscape-sm:gap-1 relative z-10 overflow-visible">
+                      {/* Top Line: Player 2 Hidden Cards */}
+                      <div className="w-full flex flex-col items-center gap-1 landscape-sm:gap-0.5">
+                        <span
+                          className={`px-2.5 py-0.5 landscape-sm:py-0 rounded-[3px] steel-bar text-[11px] landscape-sm:text-[10px] font-display font-semibold uppercase tracking-[0.07em] ${
+                            isEnemySideHidden
+                              ? 'text-[#b8c4d0] border-[#434e5a]'
+                              : isP2Resistance
+                              ? 'text-[#9bdcf0] border-[#3a687a]'
+                              : isP2Cyber
+                              ? 'text-[#6ee7b7] border-[#27634d]'
+                              : 'text-[#f29d94] border-[#6e3136]'
+                          }`}
+                        >
+                          {gameState.player2.name}
+                        </span>
+                        <div className="flex flex-wrap sm:flex-nowrap gap-1.5 sm:gap-3 landscape-sm:gap-2 justify-center max-w-full">
+                          {gameState.player2.selectedCardIds.map((id, idx) => (
+                            <div
+                              key={`p2-ready-${idx}`}
+                              data-pet-enemy-card="true"
+                              className="animate-card-deal"
+                            >
+                              <CardView
+                                card={gameState.player2.hand.find((c) => c.id === id)!}
+                                size="battle"
+                                isFaceDown={true}
+                                isBackHidden={isEnemySideHidden}
+                                isRevealed={false}
+                                isPetBounce={petBounceActive}
+                                isPetBurned={petBurnActive}
+                                isPetImpactShake={petEnemyShakeActive}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Center Rift Seam */}
+                      <div className="w-full flex items-center justify-center py-0.5 landscape-sm:py-0">
+                        <RiftDivider className="w-full lg:opacity-0" />
+                      </div>
+
+                      {/* Bottom Line: Player 1 Pre-deployed & Hidden Cards */}
+                      <div className="w-full flex flex-col items-center gap-1 landscape-sm:gap-0.5">
+                        <div className="flex flex-wrap sm:flex-nowrap gap-1.5 sm:gap-3 landscape-sm:gap-2 justify-center items-center max-w-full">
+                          {(gameState.predeployedAllies ?? []).map((card, idx) => (
+                            <div
+                              key={`p1-ready-predeployed-${card.id}-${idx}`}
+                              className="relative animate-card-deal"
+                            >
+                              <CardView
+                                card={card}
+                                size="battle"
+                                isFaceDown={false}
+                                isRevealed={true}
+                                isPetBounce={petBounceActive}
+                                className="drop-shadow-[0_0_14px_rgba(235,180,82,0.5)]"
+                              />
+                              <div className="pointer-events-none absolute -top-1.5 -right-1.5 z-40 px-1.5 h-5 btn-chamfer-sm bg-[#2b1e0a]/95 border border-[#eab354] text-[#ffe4a8] flex items-center gap-1 shadow-md">
+                                <Layers className="w-2.5 h-2.5" />
+                                <span className="hidden sm:inline font-display text-[9px] uppercase tracking-wider font-bold">
+                                  Стол
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                          {gameState.player1.selectedCardIds.map((id, idx) => (
+                            <div key={`p1-ready-${idx}`} className="animate-card-deal">
+                              <CardView
+                                card={gameState.player1.hand.find((c) => c.id === id)!}
+                                size="battle"
+                                isFaceDown={true}
+                                isRevealed={false}
+                                isPetBounce={petBounceActive}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        <span
+                          className={`px-2.5 py-0.5 landscape-sm:py-0 rounded-[3px] steel-bar text-[11px] landscape-sm:text-[10px] font-display font-semibold uppercase tracking-[0.07em] ${
+                            isP1Resistance
+                              ? 'text-[#9bdcf0] border-[#3a687a]'
+                              : isP1Cyber
+                              ? 'text-[#6ee7b7] border-[#27634d]'
+                              : 'text-[#f29d94] border-[#6e3136]'
+                          }`}
+                        >
+                          {gameState.player1.name} (Вы)
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Thumb-Zone Mobile / Right Flank Desktop: Reveal Button + Pet */}
+                    <div className="order-2 lg:order-3 landscape-sm:order-3 w-full lg:w-auto flex items-center justify-between lg:justify-start landscape-sm:justify-start lg:pl-5 xl:pl-10 z-30">
+                      <div className="w-full lg:w-auto flex flex-row-reverse lg:flex-col landscape-sm:flex-col items-center justify-between lg:justify-center gap-2 lg:gap-1">
+                        <GameButton
+                          variant="primary"
+                          size="lg"
+                          withOrnaments
+                          onClick={handleStartBattle}
+                          className="flex-1 lg:flex-initial lg:min-w-[216px] landscape-sm:min-w-[144px]"
+                        >
+                          <Swords className="w-4 h-4" />
+                          <span>Вскрыть карты</span>
+                        </GameButton>
+                        <PetBattleCompanionButton
+                          pet={petBattle.pet}
+                          visualState={petBattle.visualState}
+                          callout={petBattle.callout}
+                          onClick={petBattle.triggerPetTap}
+                          buttonRef={petBattle.originRef}
+                          className="shrink-0"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (isResolving || isEnded) {
+                return (
+              <div className="w-full grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(256px,1fr)] items-center gap-y-2 lg:gap-y-0 gap-x-2 relative overflow-visible battle-arena-grid">
                 <RiftDivider
                   direction="full"
                   className="hidden lg:block pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 z-0 opacity-90"
                 />
-                <div aria-hidden="true" className="hidden lg:block landscape-sm:block" />
-
-                {/* Center Stage: Hidden Opposing Cards */}
-                <div className="flex flex-col items-center justify-center gap-2 sm:gap-3.5 landscape-sm:gap-1 relative z-10 overflow-visible">
-                  {/* Top Line: Player 2 Hidden Cards (Left to Right) */}
-                  <div className="flex flex-col items-center gap-1 landscape-sm:gap-0.5">
-                    <span
-                      className={`px-3 py-0.5 landscape-sm:py-0 rounded-[3px] steel-bar text-[11px] landscape-sm:text-[10px] font-display font-semibold uppercase tracking-[0.09em] ${
-                        gameState.player2.side === 'resistance'
-                          ? 'text-[#9bdcf0] border-[#3a687a]'
-                          : 'text-[#f29d94] border-[#6e3136]'
-                      }`}
-                    >
-                      {gameState.player2.name}
-                    </span>
-                    <div className="flex flex-nowrap sm:flex-wrap gap-1.5 sm:gap-4 landscape-sm:gap-2 justify-center">
-                      {gameState.player2.selectedCardIds.map((id, idx) => (
-                        <div key={`p2-ready-${idx}`} className="animate-card-deal">
-                          <CardView
-                            card={gameState.player2.hand.find((c) => c.id === id)!}
-                            size="battle"
-                            isFaceDown={true}
-                            isRevealed={false}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Clean Unobstructed Center Rift Seam */}
-                  <div className="w-full min-w-[240px] sm:min-w-[420px] landscape-sm:min-w-[220px] flex items-center justify-center py-0.5 sm:py-1 landscape-sm:py-0">
-                    <RiftDivider className="w-full lg:opacity-0" />
-                  </div>
-
-                  {/* Bottom Line: Player 1 Hidden Cards (Left to Right) */}
-                  <div className="flex flex-col items-center gap-1 landscape-sm:gap-0.5">
-                    <div className="flex flex-nowrap sm:flex-wrap gap-1.5 sm:gap-4 landscape-sm:gap-2 justify-center">
-                      {gameState.player1.selectedCardIds.map((id, idx) => (
-                        <div key={`p1-ready-${idx}`} className="animate-card-deal">
-                          <CardView
-                            card={gameState.player1.hand.find((c) => c.id === id)!}
-                            size="battle"
-                            isFaceDown={true}
-                            isRevealed={false}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                    <span
-                      className={`px-3 py-0.5 landscape-sm:py-0 rounded-[3px] steel-bar text-[11px] landscape-sm:text-[10px] font-display font-semibold uppercase tracking-[0.09em] ${
-                        gameState.player1.side === 'resistance'
-                          ? 'text-[#9bdcf0] border-[#3a687a]'
-                          : 'text-[#f29d94] border-[#6e3136]'
-                      }`}
-                    >
-                      {gameState.player1.name} (Вы)
-                    </span>
-                  </div>
-                </div>
-
-                {/* Right Battlefield Command Flank: Reveal Button */}
-                <div className="flex items-center justify-center lg:justify-start lg:pl-5 xl:pl-10 z-30">
-                  <GameButton
-                    variant="primary"
-                    size="lg"
-                    withOrnaments
-                    onClick={handleStartBattle}
-                    className="min-w-[216px] landscape-sm:min-w-[144px]"
-                  >
-                    <Swords className="w-4 h-4" />
-                    <span>Вскрыть карты</span>
-                  </GameButton>
-                </div>
-              </div>
-            ) : isResolving || isEnded ? (
-              <div className="w-full grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(256px,1fr)] items-center gap-y-2.5 lg:gap-y-0 relative overflow-visible battle-arena-grid">
-                <RiftDivider
-                  direction="full"
-                  className="hidden lg:block pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 z-0 opacity-90"
-                />
-                <div aria-hidden="true" className="hidden lg:block landscape-sm:block" />
+                {renderLeftFlankSpacer()}
 
                 {/* Center Stage: Unobstructed Opposing Battle Lines */}
-                <div className="flex flex-col items-center justify-center gap-2 sm:gap-3 landscape-sm:gap-1 relative z-10 overflow-visible">
-                  {/* Top Line: Player 2 Cards (Left to Right) */}
+                <div className="order-1 lg:order-2 landscape-sm:order-2 w-full max-w-full flex flex-col items-center justify-center gap-1.5 sm:gap-3 landscape-sm:gap-1 relative z-10 overflow-visible">
+                  {/* Top Line: Player 2 Cards */}
                 <div className="w-full flex flex-col items-center gap-0.5 sm:gap-1 landscape-sm:gap-0 overflow-visible">
                   <span
-                    className={`px-3 py-0.5 landscape-sm:py-0 rounded-[3px] steel-bar text-[11px] landscape-sm:text-[10px] font-display font-semibold uppercase tracking-[0.09em] ${
-                      gameState.player2.side === 'resistance'
+                    className={`px-2.5 py-0.5 landscape-sm:py-0 rounded-[3px] steel-bar text-[11px] landscape-sm:text-[10px] font-display font-semibold uppercase tracking-[0.07em] ${
+                      isP2Resistance
                         ? 'text-[#9bdcf0] border-[#3a687a]'
+                        : isP2Cyber
+                        ? 'text-[#6ee7b7] border-[#27634d]'
                         : 'text-[#f29d94] border-[#6e3136]'
                     }`}
                   >
                     {gameState.player2.name}
                   </span>
-                  <div className="flex flex-nowrap sm:flex-wrap gap-1.5 sm:gap-4 landscape-sm:gap-2 justify-center items-center overflow-visible">
+                  <div className="flex flex-wrap sm:flex-nowrap gap-1.5 sm:gap-3 landscape-sm:gap-2 justify-center items-center max-w-full overflow-visible">
                     {player2BattleCards.map((bCard, idx) => {
                       const queueIdx = gameState.activeBattleQueue.findIndex(
                         (c) => c.instanceId === bCard.instanceId
@@ -3080,6 +5269,7 @@ export default function App() {
                       return (
                         <div
                           key={bCard.instanceId}
+                          data-pet-enemy-card="true"
                           ref={(el) => {
                             cardRefs.current[bCard.instanceId] = el;
                           }}
@@ -3105,6 +5295,7 @@ export default function App() {
                               isThisAnimating ? activeAnimation.style : undefined
                             }
                             isImpactTarget={isImpact}
+                            impactTone={isImpact ? activeAnimation?.impactTone : undefined}
                             isShieldTarget={isShield}
                             combatCallout={cardCallouts[bCard.instanceId]}
                             isDestroyed={bCard.isDestroyed}
@@ -3116,7 +5307,13 @@ export default function App() {
                             currentInitiative={bCard.currentInitiative}
                             currentArmor={bCard.currentArmor}
                             currentDodge={bCard.currentDodge}
+                            fatigueLevel={bCard.fatigueLevel}
                             protectedAgainst={bCard.protectedAgainst}
+                            overrideTier={0}
+                            overrideUseAltArt={false}
+                            isPetBounce={petBounceActive}
+                            isPetBurned={petBurnActive}
+                            isPetImpactShake={petEnemyShakeActive}
                             onClick={() =>
                               openBattleCardInspect(bCard, gameState.player2.name)
                             }
@@ -3127,10 +5324,10 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Center Line: Clean Cast Core Anchor & Rift Seam (unobstructed by buttons) */}
+                {/* Center Line: Clean Cast Core Anchor & Rift Seam */}
                 <div
                   ref={battlefieldCenterRef}
-                  className="w-full min-w-[240px] sm:min-w-[440px] landscape-sm:min-w-[220px] flex items-center justify-center py-1 sm:py-2 landscape-sm:py-0 relative overflow-visible"
+                  className="w-full flex items-center justify-center py-0.5 sm:py-1.5 landscape-sm:py-0 relative overflow-visible"
                 >
                   {/* Subtle Core Shockwave synced with BattleVfxLayer during Center Cast */}
                   {activeAnimation?.mode === 'center_cast' && (() => {
@@ -3155,9 +5352,9 @@ export default function App() {
                   <RiftDivider className="w-full lg:opacity-0" />
                 </div>
 
-                {/* Bottom Line: Player 1 Cards (Left to Right) */}
+                {/* Bottom Line: Player 1 Cards */}
                 <div className="w-full flex flex-col items-center gap-0.5 sm:gap-1 landscape-sm:gap-0 overflow-visible">
-                  <div className="flex flex-nowrap sm:flex-wrap gap-1.5 sm:gap-4 landscape-sm:gap-2 justify-center items-center overflow-visible">
+                  <div className="flex flex-wrap sm:flex-nowrap gap-1.5 sm:gap-3 landscape-sm:gap-2 justify-center items-center max-w-full overflow-visible">
                     {player1BattleCards.map((bCard, idx) => {
                       const queueIdx = gameState.activeBattleQueue.findIndex(
                         (c) => c.instanceId === bCard.instanceId
@@ -3188,6 +5385,8 @@ export default function App() {
                           ? 'evacuated'
                           : bCard.card.isSingleUse
                           ? 'discard'
+                          : bCard.isPredeployedAlly
+                          ? 'stay_on_table'
                           : 'survive'
                         : undefined;
 
@@ -3219,6 +5418,7 @@ export default function App() {
                               isThisAnimating ? activeAnimation.style : undefined
                             }
                             isImpactTarget={isImpact}
+                            impactTone={isImpact ? activeAnimation?.impactTone : undefined}
                             isShieldTarget={isShield}
                             combatCallout={cardCallouts[bCard.instanceId]}
                             isDestroyed={bCard.isDestroyed}
@@ -3230,7 +5430,9 @@ export default function App() {
                             currentInitiative={bCard.currentInitiative}
                             currentArmor={bCard.currentArmor}
                             currentDodge={bCard.currentDodge}
+                            fatigueLevel={bCard.fatigueLevel}
                             protectedAgainst={bCard.protectedAgainst}
+                            isPetBounce={petBounceActive}
                             onClick={() =>
                               openBattleCardInspect(
                                 bCard,
@@ -3244,8 +5446,10 @@ export default function App() {
                   </div>
                   <span
                     className={`px-3 py-0.5 rounded-[3px] steel-bar text-[11px] font-display font-semibold uppercase tracking-[0.09em] ${
-                      gameState.player1.side === 'resistance'
+                      isP1Resistance
                         ? 'text-[#9bdcf0] border-[#3a687a]'
+                        : isP1Cyber
+                        ? 'text-[#6ee7b7] border-[#27634d]'
                         : 'text-[#f29d94] border-[#6e3136]'
                     }`}
                   >
@@ -3254,98 +5458,159 @@ export default function App() {
                 </div>
                 </div>
 
-                {/* Right Battlefield Command Flank: Combat Step, Auto-Battle, Speed & Round Advance */}
-                <div className="flex flex-col items-center lg:items-start justify-center lg:pl-5 xl:pl-10 z-30">
+                {/* Thumb-Zone Mobile / Right Flank Desktop: Combat Controls + Pet */}
+                <div className="order-2 lg:order-3 landscape-sm:order-3 w-full lg:w-auto flex flex-col items-stretch lg:items-start landscape-sm:items-start justify-center lg:pl-5 xl:pl-10 z-30">
                   {isResolving && (
-                    <div className="flex flex-row flex-wrap lg:flex-col landscape-sm:flex-col items-center lg:items-stretch landscape-sm:items-stretch justify-center gap-2 landscape-sm:gap-1.5 w-auto lg:w-[236px] landscape-sm:w-[152px]">
-                      <div className="lg:w-full landscape-sm:w-full">
-                        <GameButton
-                          variant="primary"
-                          size="md"
-                          withOrnaments
-                          fullWidth
-                          onClick={triggerNextTurn}
-                          disabled={Boolean(activeAnimation)}
-                        >
-                          <Play className="w-3.5 h-3.5 fill-current" />
-                          <span>Следующий ход</span>
-                        </GameButton>
-                      </div>
+                    <div className="w-full flex flex-row-reverse lg:flex-col landscape-sm:flex-col items-center lg:items-stretch landscape-sm:items-stretch justify-between lg:justify-center gap-2 lg:gap-1.5 lg:w-[236px] landscape-sm:w-[152px]">
+                      <div className="flex-1 lg:flex-initial flex flex-col gap-1.5">
+                        {isOnlineMatch ? (
+                          <div className="px-3 py-2 rounded-[4px] bg-[#0b1922]/95 border border-[#3d6c80] flex items-center justify-center gap-2 text-xs font-display font-semibold uppercase tracking-[0.06em] text-[#9de6fc] text-center">
+                            <Globe className="w-4 h-4 text-[#5ce6b0] shrink-0 animate-pulse" />
+                            <span>
+                              {onlineSyncMeta.pendingChoice?.owner === 'player2'
+                                ? 'Соперник выбирает...'
+                                : 'Идёт сетевой бой'}
+                            </span>
+                          </div>
+                        ) : (
+                          <>
+                            <GameButton
+                              variant="primary"
+                              size="md"
+                              withOrnaments
+                              fullWidth
+                              onClick={triggerNextTurn}
+                              disabled={Boolean(activeAnimation)}
+                            >
+                              <Play className="w-3.5 h-3.5 fill-current" />
+                              <span>Следующий ход</span>
+                            </GameButton>
 
-                      <div className="flex items-center gap-2 landscape-sm:gap-1.5 lg:w-full landscape-sm:w-full">
-                        <div className="lg:flex-1 landscape-sm:flex-1">
+                            <div className="flex items-center gap-1.5 w-full">
+                              <div className="flex-1">
+                                <GameButton
+                                  variant={autoPlay ? 'emerald' : 'secondary'}
+                                  size="sm"
+                                  fullWidth
+                                  onClick={() => {
+                                    sound.playUiClick();
+                                    setAutoPlay(!autoPlay);
+                                  }}
+                                >
+                                  <FastForward className="w-3.5 h-3.5" />
+                                  <span>{autoPlay ? 'Авто: ВКЛ' : 'Авто'}</span>
+                                </GameButton>
+                              </div>
+
+                              <GameButton
+                                variant={battleSpeed === 2 ? 'primary' : 'secondary'}
+                                size="sm"
+                                onClick={() => {
+                                  sound.playUiClick();
+                                  setBattleSpeed((prev) => (prev === 1 ? 2 : 1));
+                                }}
+                                title="Скорость боя"
+                              >
+                                <Gauge className="w-3.5 h-3.5" />
+                                <span className="font-led tabular-nums">
+                                  {battleSpeed}×
+                                </span>
+                              </GameButton>
+                            </div>
+                          </>
+                        )}
+
+                        {isOnlineMatch && (
                           <GameButton
-                            variant={autoPlay ? 'emerald' : 'secondary'}
+                            variant={battleSpeed === 2 ? 'primary' : 'secondary'}
                             size="sm"
                             fullWidth
                             onClick={() => {
                               sound.playUiClick();
-                              setAutoPlay(!autoPlay);
+                              setBattleSpeed((prev) => (prev === 1 ? 2 : 1));
                             }}
+                            title="Скорость анимации"
                           >
-                            <FastForward className="w-3.5 h-3.5" />
-                            <span>{autoPlay ? 'Авто: ВКЛ' : 'Авто-бой'}</span>
+                            <Gauge className="w-3.5 h-3.5" />
+                            <span className="font-led tabular-nums">
+                              Анимация {battleSpeed}×
+                            </span>
                           </GameButton>
-                        </div>
-
-                        <GameButton
-                          variant={battleSpeed === 2 ? 'primary' : 'secondary'}
-                          size="sm"
-                          onClick={() => {
-                            sound.playUiClick();
-                            setBattleSpeed((prev) => (prev === 1 ? 2 : 1));
-                          }}
-                          title="Переключить скорость анимаций боя (1× / 2×)"
-                        >
-                          <Gauge className="w-3.5 h-3.5" />
-                          <span className="font-led tabular-nums">
-                            {battleSpeed}×
-                          </span>
-                        </GameButton>
+                        )}
                       </div>
+                      <PetBattleCompanionButton
+                        pet={petBattle.pet}
+                        visualState={petBattle.visualState}
+                        callout={petBattle.callout}
+                        onClick={petBattle.triggerPetTap}
+                        buttonRef={petBattle.originRef}
+                        className="shrink-0 lg:self-center"
+                      />
                     </div>
                   )}
 
                   {isEnded && (() => {
+                    const lostVipName = getLostMandatorySpecialistName(gameState);
+                    const p1TotalRemaining =
+                      gameState.player1.hand.length + p1PredeployedCount;
                     const willEndMatch =
-                      gameState.player1.hand.length === 0 ||
+                      Boolean(lostVipName) ||
+                      p1TotalRemaining === 0 ||
                       gameState.player2.hand.length === 0 ||
                       gameState.roundNumber >= MAX_BATTLE_ROUNDS;
 
                     return (
-                      <div className="flex flex-row flex-wrap lg:flex-col landscape-sm:flex-col items-center lg:items-stretch landscape-sm:items-stretch justify-center gap-2 landscape-sm:gap-1.5 lg:w-[236px] landscape-sm:w-[156px]">
-                        <div className="flex items-center justify-center gap-2 landscape-sm:gap-1 px-3 landscape-sm:px-2 py-1.5 landscape-sm:py-1 rounded-[4px] bg-[#0e131a]/92 border border-[#323d4a] text-xs landscape-sm:text-[10px] whitespace-nowrap">
-                          <span className="font-display uppercase tracking-[0.06em] text-[#aebac6] landscape-sm:hidden">
-                            Потери:
-                          </span>
-                          <span className="font-led text-[#8ad1ea] tabular-nums">
-                            Вы −{p1RoundLosses}
-                          </span>
-                          <span className="text-[#566370]">·</span>
-                          <span className="font-led text-[#f07c6d] tabular-nums">
-                            Враг −{p2RoundLosses}
-                          </span>
-                        </div>
-                        <div className="lg:w-full landscape-sm:w-full">
-                          <GameButton
-                            variant={willEndMatch ? 'primary' : 'emerald'}
-                            size="lg"
-                            withOrnaments
-                            fullWidth
-                            onClick={handleNextRound}
-                          >
-                            <RotateCcw className="w-4 h-4" />
-                            <span>
-                              {willEndMatch ? 'Итог битвы' : 'Следующий бой'}
+                      <div className="w-full flex flex-row-reverse lg:flex-col landscape-sm:flex-col items-center lg:items-stretch landscape-sm:items-stretch justify-between lg:justify-center gap-2 lg:gap-1.5 lg:w-[236px] landscape-sm:w-[156px]">
+                        <div className="flex-1 lg:flex-initial flex flex-col gap-1.5">
+                          {lostVipName && (
+                            <div className="flex items-center justify-center gap-1 px-2 py-1 rounded-[4px] bg-[#2a0f12]/95 border border-[#d64a42] text-[10px] font-display font-semibold uppercase tracking-[0.05em] text-[#ffb8b2] text-center">
+                              <span className="truncate">Погиб: {lostVipName}</span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-center gap-2 px-2.5 py-1 rounded-[4px] bg-[#0e131a]/92 border border-[#323d4a] text-[11px] whitespace-nowrap">
+                            <span className="font-led text-[#8ad1ea] tabular-nums">
+                              Вы −{p1RoundLosses}
                             </span>
-                          </GameButton>
+                            <span className="text-[#566370]">·</span>
+                            <span className="font-led text-[#f07c6d] tabular-nums">
+                              Враг −{p2RoundLosses}
+                            </span>
+                          </div>
+                          {isOnlineMatch && onlineSyncMeta.myNextRoundReady ? (
+                            <div className="px-3 py-2.5 rounded-[4px] bg-[#0d241c]/95 border border-[#34d399]/70 text-xs font-display font-semibold uppercase tracking-[0.06em] text-[#86efac] text-center">
+                              Ожидаем соперника...
+                            </div>
+                          ) : (
+                            <GameButton
+                              variant={willEndMatch ? 'primary' : 'emerald'}
+                              size="lg"
+                              withOrnaments
+                              fullWidth
+                              onClick={handleNextRound}
+                            >
+                              <RotateCcw className="w-4 h-4" />
+                              <span>
+                                {willEndMatch ? 'Итог' : 'Дальше'}
+                              </span>
+                            </GameButton>
+                          )}
                         </div>
+                        <PetBattleCompanionButton
+                          pet={petBattle.pet}
+                          visualState={petBattle.visualState}
+                          callout={petBattle.callout}
+                          onClick={petBattle.triggerPetTap}
+                          buttonRef={petBattle.originRef}
+                          className="shrink-0 lg:self-center"
+                        />
                       </div>
                     );
                   })()}
                 </div>
               </div>
-            ) : (() => {
+                );
+              }
+
               const activePlayerId: 'player1' | 'player2' | null = isP1Turn
                 ? 'player1'
                 : isP2Turn && !gameState.player2.isBot
@@ -3359,6 +5624,10 @@ export default function App() {
                   : null;
               const activeMaxSelect =
                 activePlayerId === 'player1' ? maxSelectP1 : maxSelectP2;
+              const predeployedCards =
+                activePlayerId === 'player1'
+                  ? gameState.predeployedAllies ?? []
+                  : [];
               const stagedCards = activePlayer
                 ? activePlayer.selectedCardIds
                     .map((id) => activePlayer.hand.find((c) => c.id === id))
@@ -3366,27 +5635,69 @@ export default function App() {
                 : [];
               const emptySlotCount = Math.max(0, activeMaxSelect - stagedCards.length);
               const isActiveResistance = activePlayer?.side === 'resistance';
+              const isActiveCyber = activePlayer?.side === 'cyber_aliens';
+
+              const activeStageConfig = getActiveCampaignStage();
+              const mandatoryCardId =
+                activePlayerId === 'player1'
+                  ? activeStageConfig?.mandatoryPlayerCardId
+                  : undefined;
 
               const renderStagingLine = () => {
                 if (!activePlayer || !activePlayerId) return null;
+                const isDraggingCard = Boolean(dragDropStatus.card);
+                const isDraggingOverDropZone =
+                  isDraggingCard && dragDropStatus.isOver;
+                const canDropMoreHere = stagedCards.length < activeMaxSelect;
+
                 return (
-                  <div className="w-full flex flex-col items-center gap-1.5 sm:gap-2 overflow-visible">
+                  <div
+                    className={`order-1 lg:order-2 landscape-sm:order-2 w-full max-w-full flex flex-col items-center gap-1.5 sm:gap-2 overflow-visible rounded-xl px-1.5 sm:px-3 py-1 sm:py-2 transition-colors duration-150 ${
+                      isDraggingOverDropZone
+                        ? canDropMoreHere
+                          ? isActiveResistance
+                            ? 'bg-[#0e222e]/45 ring-2 ring-[#67c2de]/75 shadow-[0_0_28px_rgba(103,194,222,0.28)]'
+                            : isActiveCyber
+                            ? 'bg-[#0b261f]/45 ring-2 ring-[#34d399]/75 shadow-[0_0_28px_rgba(52,211,153,0.28)]'
+                            : 'bg-[#2a1013]/45 ring-2 ring-[#e55a4a]/75 shadow-[0_0_28px_rgba(229,90,74,0.28)]'
+                          : 'bg-[#261114]/45 ring-2 ring-[#df5a4c]/70'
+                        : isDraggingCard && canDropMoreHere
+                        ? isActiveResistance
+                          ? 'ring-1 ring-[#5aaec9]/45 bg-[#0b1821]/25'
+                          : isActiveCyber
+                          ? 'ring-1 ring-[#34d399]/45 bg-[#091c17]/25'
+                          : 'ring-1 ring-[#c2544a]/45 bg-[#1b0d10]/25'
+                        : ''
+                    }`}
+                  >
                     <span
-                      className={`px-3 py-0.5 rounded-[3px] steel-bar text-[11px] font-display font-semibold uppercase tracking-[0.08em] ${
+                      className={`px-2.5 py-0.5 rounded-[3px] steel-bar text-[11px] font-display font-semibold uppercase tracking-[0.07em] text-center truncate max-w-full ${
                         isActiveResistance
                           ? 'text-[#a3e0f2] border-[#3a687a]'
+                          : isActiveCyber
+                          ? 'text-[#6ee7b7] border-[#27634d]'
                           : 'text-[#f2a096] border-[#6e3136]'
                       }`}
                     >
-                      {stagedCards.length > 0
-                        ? `Готовы к бою · ${stagedCards.length} / ${activeMaxSelect}`
-                        : `Клик по карте в руке — в слот (до ${activeMaxSelect}) · ПКМ — осмотр`}
+                      {isDraggingOverDropZone
+                        ? canDropMoreHere
+                          ? 'Выставить в слот'
+                          : `Слоты ${stagedCards.length}/${activeMaxSelect}`
+                        : trainingRequiredCardIds.length > 0 &&
+                          stagedCards.length < trainingRequiredCardIds.length
+                        ? `Связка ${stagedCards.length}/${trainingRequiredCardIds.length}`
+                        : predeployedCards.length > 0
+                        ? `Стол: ${predeployedCards.length} · Рука ${stagedCards.length}/${activeMaxSelect}`
+                        : mandatoryCardId &&
+                          stagedCards.some((c) => c.id === mandatoryCardId)
+                        ? `Охрана · ${stagedCards.length}/${activeMaxSelect}`
+                        : `Слоты ${stagedCards.length}/${activeMaxSelect}`}
                     </span>
 
-                    <div className="flex flex-nowrap sm:flex-wrap gap-2 sm:gap-4 landscape-sm:gap-2 justify-center items-center overflow-visible">
-                      {stagedCards.map((card, slotIdx) => (
+                    <div className="flex flex-wrap sm:flex-nowrap gap-1.5 sm:gap-3 landscape-sm:gap-2 justify-center items-center max-w-full overflow-visible">
+                      {predeployedCards.map((card, slotIdx) => (
                         <div
-                          key={`staged-${activePlayerId}-${card.id}`}
+                          key={`predeployed-${activePlayerId}-${card.id}-${slotIdx}`}
                           className="relative animate-card-deal group overflow-visible"
                         >
                           <CardView
@@ -3394,51 +5705,147 @@ export default function App() {
                             size="battle"
                             isFaceDown={false}
                             isRevealed={true}
+                            isPetBounce={petBounceActive}
                             onClick={() =>
-                              openHandCardInspect(activePlayerId, card, true)
+                              openHandCardInspect(activePlayerId, card, false, true)
                             }
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              toggleCardSelect(activePlayerId, card.id);
-                            }}
-                            className={
-                              isActiveResistance
-                                ? 'drop-shadow-[0_0_18px_rgba(103,194,222,0.58)]'
-                                : 'drop-shadow-[0_0_18px_rgba(229,77,56,0.58)]'
-                            }
+                            className="drop-shadow-[0_0_18px_rgba(235,180,82,0.62)]"
                           />
-                          <div className="pointer-events-none absolute -top-2 -left-2 landscape-sm:-top-1.5 landscape-sm:-left-1.5 btn-chamfer-sm bg-[#121921]/95 border border-[#67c2de]/80 text-[#e6f7fc] font-led font-bold w-5 h-5 sm:w-6 sm:h-6 landscape-sm:w-4 landscape-sm:h-4 flex items-center justify-center text-[10px] sm:text-[11px] landscape-sm:text-[9px] shadow-md z-40">
+                          <div className="pointer-events-none absolute -top-2 -left-2 landscape-sm:-top-1.5 landscape-sm:-left-1.5 btn-chamfer-sm font-led font-bold w-5 h-5 sm:w-6 sm:h-6 landscape-sm:w-4 landscape-sm:h-4 flex items-center justify-center text-[10px] sm:text-[11px] landscape-sm:text-[9px] shadow-md z-40 bg-[#2a1d0b]/95 border border-[#f0b95e]/90 text-[#ffe6b0]">
                             {slotIdx + 1}
                           </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleCardSelect(activePlayerId, card.id);
-                            }}
-                            title="Вернуть карту в руку"
-                            aria-label={`Убрать карту ${card.name} из выбора`}
-                            className="absolute -top-2 -right-2 landscape-sm:-top-1.5 landscape-sm:-right-1.5 z-50 w-6 h-6 landscape-sm:w-5 landscape-sm:h-5 btn-chamfer-sm bg-[#2c1215]/95 hover:bg-[#4a1a1f] border border-[#d65752] text-[#fce8e6] flex items-center justify-center shadow-[0_4px_12px_rgba(0,0,0,0.85)] cursor-pointer transition-transform hover:scale-110 active:scale-95"
+                          <div
+                            title="Союзник уже на столе — выживет и останется в строю, но не уйдёт в руку"
+                            className="pointer-events-none absolute -top-2 -right-2 landscape-sm:-top-1.5 landscape-sm:-right-1.5 z-50 px-1.5 h-6 landscape-sm:h-5 btn-chamfer-sm bg-[#2b1e0a]/95 border border-[#eab354] text-[#ffe4a8] flex items-center gap-1 shadow-[0_4px_12px_rgba(0,0,0,0.85)]"
                           >
-                            <X className="w-3.5 h-3.5 landscape-sm:w-3 landscape-sm:h-3" />
-                          </button>
+                            <Layers className="w-3 h-3 landscape-sm:w-2.5 landscape-sm:h-2.5" />
+                            <span className="hidden sm:inline font-display text-[9px] uppercase tracking-wider font-bold">
+                              На столе
+                            </span>
+                          </div>
                         </div>
                       ))}
+
+                      {stagedCards.map((card, slotIdx) => {
+                        const isMandatoryLocked = card.id === mandatoryCardId;
+                        const displaySlotNumber = predeployedCards.length + slotIdx + 1;
+                        const stagedFatigue =
+                          activePlayer.fatigueByCardId?.[card.id] ?? 0;
+                        const stagedStats =
+                          stagedFatigue > 0 && !card.isSingleUse
+                            ? getFatiguedCardStats(card, stagedFatigue)
+                            : null;
+                        return (
+                          <div
+                            key={`staged-${activePlayerId}-${card.id}`}
+                            className="relative animate-card-deal group overflow-visible"
+                          >
+                            <CardView
+                              card={card}
+                              size="battle"
+                              isFaceDown={false}
+                              isRevealed={true}
+                              isPetBounce={petBounceActive}
+                              currentRank={stagedStats?.rank}
+                              currentInitiative={stagedStats?.initiative}
+                              currentDodge={
+                                stagedStats && (card.dodge ?? 0) > 0
+                                  ? stagedStats.dodge
+                                  : undefined
+                              }
+                              fatigueLevel={stagedStats?.fatigueLevel ?? 0}
+                              onClick={() =>
+                                openHandCardInspect(
+                                  activePlayerId,
+                                  card,
+                                  !isMandatoryLocked
+                                )
+                              }
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                if (!isMandatoryLocked) {
+                                  toggleCardSelect(activePlayerId, card.id);
+                                }
+                              }}
+                              className={
+                                isMandatoryLocked
+                                  ? 'drop-shadow-[0_0_18px_rgba(235,180,82,0.72)]'
+                                  : isActiveResistance
+                                  ? 'drop-shadow-[0_0_18px_rgba(103,194,222,0.58)]'
+                                  : isActiveCyber
+                                  ? 'drop-shadow-[0_0_18px_rgba(52,211,153,0.58)]'
+                                  : 'drop-shadow-[0_0_18px_rgba(229,77,56,0.58)]'
+                              }
+                            />
+                            <div
+                              className={`pointer-events-none absolute -top-2 -left-2 landscape-sm:-top-1.5 landscape-sm:-left-1.5 btn-chamfer-sm font-led font-bold w-5 h-5 sm:w-6 sm:h-6 landscape-sm:w-4 landscape-sm:h-4 flex items-center justify-center text-[10px] sm:text-[11px] landscape-sm:text-[9px] shadow-md z-40 ${
+                                isMandatoryLocked
+                                  ? 'bg-[#2a1d0b]/95 border border-[#f0b95e]/90 text-[#ffe6b0]'
+                                  : isActiveCyber
+                                  ? 'bg-[#0c261c]/95 border border-[#34d399]/80 text-[#d1fae5]'
+                                  : 'bg-[#121921]/95 border border-[#67c2de]/80 text-[#e6f7fc]'
+                              }`}
+                            >
+                              {displaySlotNumber}
+                            </div>
+                            {isMandatoryLocked ? (
+                              <div
+                                title="Обязательный специалист — закреплён в 1-м слоте"
+                                className="pointer-events-none absolute -top-2 -right-2 landscape-sm:-top-1.5 landscape-sm:-right-1.5 z-50 px-1.5 h-6 landscape-sm:h-5 btn-chamfer-sm bg-[#2b1e0a]/95 border border-[#eab354] text-[#ffe4a8] flex items-center gap-1 shadow-[0_4px_12px_rgba(0,0,0,0.85)]"
+                              >
+                                <Lock className="w-3 h-3 landscape-sm:w-2.5 landscape-sm:h-2.5" />
+                                <span className="hidden sm:inline font-display text-[9px] uppercase tracking-wider font-bold">
+                                  Охрана
+                                </span>
+                              </div>
+                            ) : !isOnlineSelectionLocked ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleCardSelect(activePlayerId, card.id);
+                                }}
+                                title="Вернуть карту в руку"
+                                aria-label={`Убрать карту ${card.name} из выбора`}
+                                className="absolute -top-2 -right-2 landscape-sm:-top-1.5 landscape-sm:-right-1.5 z-50 w-6 h-6 landscape-sm:w-5 landscape-sm:h-5 btn-chamfer-sm bg-[#2c1215]/95 hover:bg-[#4a1a1f] border border-[#d65752] text-[#fce8e6] flex items-center justify-center shadow-[0_4px_12px_rgba(0,0,0,0.85)] cursor-pointer transition-transform hover:scale-110 active:scale-95"
+                              >
+                                <X className="w-3.5 h-3.5 landscape-sm:w-3 landscape-sm:h-3" />
+                              </button>
+                            ) : null}
+                          </div>
+                        );
+                      })}
 
                       {Array.from({ length: emptySlotCount }).map((_, idx) => (
                         <div
                           key={`empty-slot-${idx}`}
-                          className={`card-dim-battle h-[var(--card-h)] w-[calc(var(--card-h)*811/1142)] rounded-xl border border-dashed ${
-                            isActiveResistance
-                              ? 'border-[#5aaec9]/38 bg-[#0c1820]/35 text-[#7cc3da]/60'
-                              : 'border-[#c2544a]/38 bg-[#1e0f12]/35 text-[#d47b72]/60'
+                          className={`card-dim-battle h-[var(--card-h)] w-[calc(var(--card-h)*811/1142)] rounded-xl transition-colors duration-150 ${
+                            isDraggingOverDropZone && idx === 0
+                              ? isActiveResistance
+                                ? 'border-2 border-solid border-[#75d2ee] bg-[#102938]/65 text-[#bdf0ff] shadow-[0_0_20px_rgba(103,194,222,0.45)]'
+                                : isActiveCyber
+                                ? 'border-2 border-solid border-[#5ce6b0] bg-[#0b2a22]/65 text-[#bbf7e2] shadow-[0_0_20px_rgba(52,211,153,0.45)]'
+                                : 'border-2 border-solid border-[#ef6b5b] bg-[#2f1215]/65 text-[#ffd5cf] shadow-[0_0_20px_rgba(229,77,56,0.45)]'
+                              : isDraggingCard
+                              ? isActiveResistance
+                                ? 'border border-dashed border-[#67c2de]/75 bg-[#0e202c]/50 text-[#97dcf0]'
+                                : isActiveCyber
+                                ? 'border border-dashed border-[#34d399]/75 bg-[#0a211b]/50 text-[#86efca]'
+                                : 'border border-dashed border-[#e55a4a]/75 bg-[#261114]/50 text-[#f09c94]'
+                              : isActiveResistance
+                              ? 'border border-dashed border-[#5aaec9]/38 bg-[#0c1820]/35 text-[#7cc3da]/60'
+                              : isActiveCyber
+                              ? 'border border-dashed border-[#34d399]/38 bg-[#091a16]/35 text-[#6ee7b7]/60'
+                              : 'border border-dashed border-[#c2544a]/38 bg-[#1e0f12]/35 text-[#d47b72]/60'
                           } backdrop-blur-[1px] flex flex-col items-center justify-center gap-1 select-none pointer-events-none shrink-0`}
                         >
                           <span className="font-led text-xs sm:text-sm landscape-sm:text-[11px] font-bold tracking-widest opacity-85">
-                            0{stagedCards.length + idx + 1}
+                            0{predeployedCards.length + stagedCards.length + idx + 1}
                           </span>
-                          <span className="font-display text-[10px] landscape-sm:text-[9px] uppercase tracking-[0.12em] opacity-75 text-center px-1">
-                            Слот боя
+                          <span className="font-display text-[10px] landscape-sm:text-[9px] uppercase tracking-[0.1em] opacity-80 text-center px-1">
+                            {isDraggingOverDropZone && idx === 0
+                              ? 'Сюда'
+                              : 'Слот'}
                           </span>
                         </div>
                       ))}
@@ -3448,42 +5855,59 @@ export default function App() {
               };
 
               const renderConfirmButton = () => (
-                <div className="flex items-center justify-center lg:justify-start lg:pl-5 xl:pl-10 z-30">
-                  {isP1Turn ? (
-                    <GameButton
-                      variant="primary"
-                      size="lg"
-                      withOrnaments
-                      disabled={!canConfirmP1}
-                      onClick={handleP1Confirm}
-                      className="min-w-[216px] landscape-sm:min-w-[144px]"
-                    >
-                      <Swords className="w-4 h-4" />
-                      <span>
-                        В бой ({gameState.player1.selectedCardIds.length}/{maxSelectP1})
-                      </span>
-                    </GameButton>
-                  ) : isP2Turn && !gameState.player2.isBot ? (
-                    <GameButton
-                      variant="crimson"
-                      size="lg"
-                      withOrnaments
-                      disabled={!canConfirmP2}
-                      onClick={handleP2Confirm}
-                      className="min-w-[216px] landscape-sm:min-w-[144px]"
-                    >
-                      <Swords className="w-4 h-4" />
-                      <span>
-                        В бой ({gameState.player2.selectedCardIds.length}/{maxSelectP2})
-                      </span>
-                    </GameButton>
-                  ) : null}
+                <div className="order-2 lg:order-3 landscape-sm:order-3 w-full lg:w-auto flex items-center justify-between lg:justify-start landscape-sm:justify-start lg:pl-5 xl:pl-10 z-30">
+                  <div className="w-full lg:w-auto flex flex-row-reverse lg:flex-col landscape-sm:flex-col items-center justify-between lg:justify-center gap-2 lg:gap-1">
+                    {isP1Turn && isOnlineSelectionLocked ? (
+                      <div className="flex-1 lg:flex-initial lg:min-w-[216px] landscape-sm:min-w-[144px] px-3 py-2.5 rounded-[4px] bg-[#0e2820]/95 border border-[#34d399]/70 flex items-center justify-center gap-2 text-xs font-display font-semibold uppercase tracking-[0.06em] text-[#86efac]">
+                        <Globe className="w-4 h-4 text-[#5ce6b0] shrink-0 animate-pulse" />
+                        <span>Ожидаем соперника...</span>
+                      </div>
+                    ) : isP1Turn ? (
+                      <GameButton
+                        variant="primary"
+                        size="lg"
+                        withOrnaments
+                        disabled={!canConfirmP1}
+                        onClick={handleP1Confirm}
+                        className="flex-1 lg:flex-initial lg:min-w-[216px] landscape-sm:min-w-[144px]"
+                      >
+                        <Swords className="w-4 h-4" />
+                        <span>
+                          {maxSelectP1 > 0
+                            ? `В бой (${gameState.player1.selectedCardIds.length}/${maxSelectP1})`
+                            : 'В бой!'}
+                        </span>
+                      </GameButton>
+                    ) : isP2Turn && !gameState.player2.isBot ? (
+                      <GameButton
+                        variant="crimson"
+                        size="lg"
+                        withOrnaments
+                        disabled={!canConfirmP2}
+                        onClick={handleP2Confirm}
+                        className="flex-1 lg:flex-initial lg:min-w-[216px] landscape-sm:min-w-[144px]"
+                      >
+                        <Swords className="w-4 h-4" />
+                        <span>
+                          В бой ({gameState.player2.selectedCardIds.length}/{maxSelectP2})
+                        </span>
+                      </GameButton>
+                    ) : null}
+                    <PetBattleCompanionButton
+                      pet={petBattle.pet}
+                      visualState={petBattle.visualState}
+                      callout={petBattle.callout}
+                      onClick={petBattle.triggerPetTap}
+                      buttonRef={petBattle.originRef}
+                      className="shrink-0"
+                    />
+                  </div>
                 </div>
               );
 
               return (
-                <div className="w-full grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(256px,1fr)] items-center gap-y-3 lg:gap-y-0 overflow-visible battle-arena-grid">
-                  <div aria-hidden="true" className="hidden lg:block landscape-sm:block" />
+                <div className="w-full grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(256px,1fr)] items-center gap-y-2 lg:gap-y-0 gap-x-2 overflow-visible battle-arena-grid">
+                  {renderLeftFlankSpacer()}
                   {renderStagingLine()}
                   {renderConfirmButton()}
                 </div>
@@ -3495,11 +5919,34 @@ export default function App() {
           <HandZone
             cards={gameState.player1.hand}
             selectedCardIds={gameState.player1.selectedCardIds}
-            isSelectable={isP1Turn}
+            isSelectable={isP1Turn && !isOnlineSelectionLocked}
             onToggleSelect={(card) => toggleCardSelect('player1', card.id)}
-            onInspectCard={(card) =>
-              openHandCardInspect('player1', card, isP1Turn)
+            onDragToBattlefield={(card) => toggleCardSelect('player1', card.id)}
+            battlefieldDropRef={arenaRef}
+            onDragOverBattlefieldChange={(isOver, card) =>
+              setDragDropStatus({ isOver, card })
             }
+            canStageMore={gameState.player1.selectedCardIds.length < maxSelectP1}
+            onInspectCard={(card) => {
+              const stageMeta = getActiveCampaignStage();
+              const isLockedMandatory =
+                stageMeta?.mandatoryPlayerCardId === card.id &&
+                gameState.player1.selectedCardIds.includes(card.id);
+              const isBlockedByTraining =
+                isP1Turn && trainingLockedOutIds.includes(card.id);
+              openHandCardInspect(
+                'player1',
+                card,
+                isP1Turn &&
+                  !isOnlineSelectionLocked &&
+                  !isLockedMandatory &&
+                  !isBlockedByTraining,
+                false,
+                isBlockedByTraining
+                  ? 'Выберите карты связки'
+                  : undefined
+              );
+            }}
             playerName={`${gameState.player1.name} (Вы)`}
             playerSide={gameState.player1.side}
             discardCount={gameState.player1.discard.length}
@@ -3514,16 +5961,43 @@ export default function App() {
             isOpponent={gameState.mode === 'pvp_local' && isP2Turn}
             isCompactBattle={isReady || isResolving || isEnded}
             hideSelectedFromFan={isP1Turn}
+            fatigueByCardId={gameState.player1.fatigueByCardId}
+            isPetBounce={petBounceActive}
+            lockedOutCardIds={isP1Turn ? trainingLockedOutIds : []}
+            recommendedCardIds={(() => {
+              if (!gameState.training || !isP1Turn) return [];
+              const curr = getTrainingCurriculum(gameState.training.side);
+              if (!gameState.training.introCompleted) {
+                const slide =
+                  curr.introSlides[
+                    Math.max(
+                      0,
+                      Math.min(
+                        gameState.training.introStep,
+                        curr.introSlides.length - 1
+                      )
+                    )
+                  ];
+                return slide?.highlightCardIds ?? trainingRequiredCardIds;
+              }
+              const lesson = getTrainingRoundLesson(
+                gameState.training.side,
+                gameState.roundNumber
+              );
+              return lesson
+                ? lesson.recommendedPlayerCardIds
+                : getDynamicTrainingAdvice(gameState).recommendedIds;
+            })()}
           />
           </div>
         </div>
       </main>
 
-      {/* Mobile Battle Log Drawer (only scrollable area on mobile) */}
+      {/* Battle Log Drawer (mobile in normal mode, all viewports in Training Base) */}
       {mobileLogOpen && (
         <div
           onClick={() => setMobileLogOpen(false)}
-          className="lg:hidden fixed inset-0 z-50 bg-[#05070a]/85 backdrop-blur-sm flex items-center justify-center p-3 landscape-sm:p-2"
+          className={`${gameState.training ? '' : 'lg:hidden '}fixed inset-0 z-50 bg-[#04070c]/88 backdrop-blur-sm flex items-center justify-center p-3 landscape-sm:p-2`}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -3541,28 +6015,38 @@ export default function App() {
 
       {/* Modals */}
       <RulesModal isOpen={isRulesOpen} onClose={() => setIsRulesOpen(false)} />
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        onOpenRules={() => setIsRulesOpen(true)}
+        onSurrender={
+          gameState.phase !== 'game_over'
+            ? () => {
+                setAutoPlay(false);
+                setSurrenderModalOpen(true);
+              }
+            : undefined
+        }
+      />
 
       {/* Surrender Confirmation Modal */}
       {surrenderModalOpen && (
         <div
           onClick={() => setSurrenderModalOpen(false)}
-          className="fixed inset-0 z-50 bg-[#05070a]/85 backdrop-blur-sm flex items-center justify-center p-4 landscape-sm:p-2"
+          className="fixed inset-0 z-50 bg-[#04070c]/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-sm max-h-[92dvh] overflow-y-auto steel-scrollbar steel-plate border-[#7a3136] rounded-[6px] p-5 landscape-sm:p-4 flex flex-col items-center text-center"
+            className="relative w-full max-w-sm steel-plate border-[#7a3136] rounded-[6px] p-5 flex flex-col items-center text-center space-y-3.5"
           >
             <CornerRivets tone="dark" />
-            <div className="w-12 h-12 btn-chamfer steel-recessed border-[#c9423f] text-[#eb6a61] flex items-center justify-center mb-3">
+            <div className="w-12 h-12 btn-chamfer steel-recessed border-[#c9423f] text-[#eb6a61] flex items-center justify-center">
               <Flag className="w-6 h-6" />
             </div>
-            <h2 className="font-display text-xl font-bold uppercase tracking-[0.07em] text-[#f6eae6]">
-              Сдаться и выйти из боя?
+            <h2 className="font-display text-lg sm:text-xl font-bold uppercase tracking-[0.06em] text-[#eef5fb]">
+              Сдаться?
             </h2>
-            <RiftDivider className="w-40 my-2.5" />
-            <p className="text-xs text-[#c5ced7] leading-relaxed mb-5">
-              Текущий бой будет немедленно завершён поражением, а незавершённая партия сброшена.
-            </p>
+            <RiftDivider className="w-36" />
             <div className="w-full grid grid-cols-2 gap-2.5">
               <GameButton
                 variant="secondary"
@@ -3587,13 +6071,20 @@ export default function App() {
       )}
 
       {(() => {
+        const activeChapterId: CampaignChapterId =
+          gameState.campaign?.chapterId ?? 'citadel';
         const currentCampaignStage = gameState.campaign
-          ? getCampaignStage(gameState.campaign.side, gameState.campaign.stageId)
+          ? getCampaignStage(
+              gameState.campaign.side,
+              gameState.campaign.stageId,
+              activeChapterId
+            )
           : undefined;
         const nextCampaignStage = gameState.campaign
           ? getCampaignStage(
               gameState.campaign.side,
-              gameState.campaign.stageId + 1
+              gameState.campaign.stageId + 1,
+              activeChapterId
             )
           : undefined;
 
@@ -3620,143 +6111,228 @@ export default function App() {
               player2Name={gameState.player2.name}
               roundsCount={gameState.historyRoundsCount}
               defeatReason={gameState.defeatReason}
+              vipLostCardName={gameState.vipLostCardName}
               isDraw={gameState.winner === null}
               isBotMode={gameState.mode === 'bot'}
+              isOnlineMode={gameState.mode === 'pvp_online'}
               battleFormat={gameState.battleFormat}
               finalCardCounts={gameState.finalCardCounts}
               isCampaign={Boolean(gameState.campaign)}
+              isTraining={Boolean(gameState.training)}
+              campaignSide={gameState.campaign?.side}
+              campaignChapterId={activeChapterId}
               campaignStageId={gameState.campaign?.stageId}
               isPlayer1Winner={gameState.winner === 'player1'}
               hasNextCampaignStage={Boolean(nextCampaignStage)}
+              unlockedCardReward={lastCampaignCardGrant}
+              battleReward={lastBattleReward}
               onNextStage={
                 nextCampaignStage
                   ? () => handleRequestCampaignStage(nextCampaignStage)
                   : undefined
               }
               onViewFinale={
-                gameState.campaign?.side === 'resistance' && !nextCampaignStage
+                gameState.campaign && !nextCampaignStage
                   ? handleOpenFinaleCutscene
                   : undefined
               }
               onReturnToMap={
                 gameState.campaign ? handleReturnToCampaignMap : undefined
               }
+              onSelectTrainingRace={
+                gameState.training ? handleOpenTraining : undefined
+              }
+              onBackToOnlineLobby={
+                gameState.mode === 'pvp_online'
+                  ? () => {
+                      resetBattleTransientUi();
+                      onlineClient.backToLobby();
+                      setOnlineLobbyModal({
+                        isOpen: true,
+                        initialFormat: gameState.battleFormat ?? 'custom_15',
+                        initialSide: gameState.player1.side,
+                      });
+                      setGameState((prev) => ({ ...prev, phase: 'menu' }));
+                    }
+                  : undefined
+              }
               onRestart={() => {
-                if (currentCampaignStage) {
+                if (gameState.training) {
+                  handleStartTraining(gameState.training.side);
+                } else if (currentCampaignStage) {
                   handleStartCampaignStage(currentCampaignStage);
                 } else {
                   handleStartNewGame(
                     gameState.mode,
                     gameState.player1.side,
+                    gameState.wasRandomEnemy ? 'random' : gameState.player2.side,
                     gameState.battleFormat ?? 'all_cards'
                   );
                 }
               }}
               onHome={handleQuitToMenu}
             />
+            <LevelUpModal
+              reward={pendingLevelUpReward}
+              onClose={() => setPendingLevelUpReward(null)}
+            />
 
-            {campaignCutscene && (
-              <CampaignCutsceneOverlay
-                lines={campaignCutscene.lines}
-                headerKicker={
-                  campaignCutscene.kind === 'finale'
-                    ? 'Финал кампании · Победа Сопротивления'
-                    : campaignCutscene.kind === 'pre_battle'
-                    ? `${campaignCutscene.stage.actTitle} · Этап ${campaignCutscene.stage.id}`
-                    : 'Пролог · Кампания Сопротивления'
-                }
-                headerTitle={
-                  campaignCutscene.kind === 'finale'
-                    ? 'Демон повержен'
-                    : campaignCutscene.kind === 'pre_battle'
-                    ? campaignCutscene.stage.title
-                    : 'Нападение на лагерь Сопротивления'
-                }
-                finalActionLabel={
-                  campaignCutscene.kind === 'finale'
-                    ? 'К итогам победы'
-                    : campaignCutscene.kind === 'pre_battle'
-                    ? 'В бой!'
-                    : 'Продолжить'
-                }
-                finalActionVariant={
-                  campaignCutscene.kind === 'pre_battle' ? 'emerald' : 'primary'
-                }
-                finalActionIcon={
-                  campaignCutscene.kind === 'pre_battle'
-                    ? 'battle'
-                    : campaignCutscene.kind === 'finale'
-                    ? 'trophy'
-                    : 'continue'
-                }
-                cancelLabel={
-                  campaignCutscene.kind === 'pre_battle' ? 'Отмена' : undefined
-                }
-                onCancel={
-                  campaignCutscene.kind === 'pre_battle'
-                    ? () => {
-                        sound.playSelect();
-                        setCampaignCutscene(null);
-                      }
-                    : undefined
-                }
-                onComplete={() => {
-                  sound.playSelect();
-                  if (campaignCutscene.kind === 'pre_battle') {
-                    handleStartCampaignStage(campaignCutscene.stage);
-                  } else {
-                    setCampaignCutscene(null);
+            {campaignCutscene && (() => {
+              const cutscene = campaignCutscene;
+              const isDarkBattleCutscene =
+                (gameState.campaign?.side ?? selectedCampaignSide) === 'dark_side';
+              return (
+                <CampaignCutsceneOverlay
+                  lines={cutscene.lines}
+                  stage={
+                    cutscene.kind === 'pre_battle' ||
+                    cutscene.kind === 'mid_battle_event'
+                      ? cutscene.stage
+                      : undefined
                   }
-                }}
-              />
-            )}
+                  headerKicker={
+                    cutscene.kind === 'pre_battle'
+                      ? `${cutscene.stage.actTitle} · Этап ${cutscene.stage.id}`
+                      : cutscene.kind === 'mid_battle_event'
+                      ? cutscene.kicker
+                      : cutscene.kind === 'finale'
+                      ? isDarkBattleCutscene
+                        ? 'Финал главы I · Осада Цитадели'
+                        : 'Финал главы I · Победа Сопротивления'
+                      : cutscene.kind === 'world_finale'
+                      ? isDarkBattleCutscene
+                        ? 'Финал Мировой кампании Тьмы'
+                        : 'Финал Мировой кампании'
+                      : cutscene.kind === 'world_prologue'
+                      ? isDarkBattleCutscene
+                        ? 'Глава II · Диверсии Тьмы'
+                        : 'Глава II · Спустя 3 месяца'
+                      : isDarkBattleCutscene
+                      ? 'Пролог · Кампания Тёмной стороны'
+                      : 'Пролог · Кампания Сопротивления'
+                  }
+                  headerTitle={
+                    cutscene.kind === 'pre_battle'
+                      ? cutscene.stage.title
+                      : cutscene.kind === 'mid_battle_event'
+                      ? cutscene.title
+                      : cutscene.kind === 'finale'
+                      ? isDarkBattleCutscene
+                        ? 'Из пепла Цитадели'
+                        : 'Демон повержен'
+                      : cutscene.kind === 'world_finale'
+                      ? isDarkBattleCutscene
+                        ? 'Торжество вечной ночи'
+                        : 'Сеть аномалий уничтожена'
+                      : cutscene.kind === 'world_prologue'
+                      ? isDarkBattleCutscene
+                        ? 'Четверо уцелевших в тени'
+                        : 'Новая угроза: Эхо Тьмы'
+                      : isDarkBattleCutscene
+                      ? 'Открытие портала Бездны'
+                      : 'Нападение на лагерь Сопротивления'
+                  }
+                  finalActionLabel={
+                    cutscene.kind === 'pre_battle' ||
+                    cutscene.kind === 'mid_battle_event'
+                      ? 'В бой!'
+                      : cutscene.kind === 'finale' ||
+                        cutscene.kind === 'world_finale'
+                      ? 'К итогам победы'
+                      : 'Продолжить'
+                  }
+                  finalActionVariant={
+                    cutscene.kind === 'pre_battle' ||
+                    cutscene.kind === 'mid_battle_event'
+                      ? 'emerald'
+                      : 'primary'
+                  }
+                  finalActionIcon={
+                    cutscene.kind === 'pre_battle' ||
+                    cutscene.kind === 'mid_battle_event'
+                      ? 'battle'
+                      : cutscene.kind === 'finale' ||
+                        cutscene.kind === 'world_finale'
+                      ? 'trophy'
+                      : 'continue'
+                  }
+                  cancelLabel={
+                    cutscene.kind === 'pre_battle' ? 'Отмена' : undefined
+                  }
+                  onCancel={
+                    cutscene.kind === 'pre_battle'
+                      ? () => {
+                          sound.playSelect();
+                          setCampaignCutscene(null);
+                        }
+                      : undefined
+                  }
+                  onComplete={() => {
+                    sound.playSelect();
+                    if (cutscene.kind === 'pre_battle') {
+                      handleStartCampaignStage(cutscene.stage);
+                    } else {
+                      setCampaignCutscene(null);
+                    }
+                  }}
+                />
+              );
+            })()}
           </>
         );
       })()}
 
       <CardSwapModal
         isOpen={wizardModalOpen}
-        title="Способность Старого колдуна"
-        description="Старый колдун может заменить себя на любое заклинание из вашей руки. Новое заклинание займёт его место на поле и сразу вступит в бой!"
+        title="Старый колдун"
+        description="Снимает защиту от магии · Выберите заклинание из руки"
         cards={wizardSpellsHand}
         onSelectCard={handleWizardChoice}
-        skipButtonText="Оставить Старого колдуна на поле"
+        skipButtonText="Оставить на поле"
       />
 
       <CardSwapModal
         isOpen={necromancerModalOpen}
-        title="Способность Некроманта"
-        description="Выберите существо с рангом 6 и ниже из вашего сброса, чтобы вернуть его в руку. После воскрешения Некромант не погибает и остаётся на поле."
+        title="Некромант"
+        description="Вернуть существо ранга ≤ 6 в руку"
         cards={necromancerEligibleDiscard}
         onSelectCard={handleNecromancerChoice}
-        skipButtonText="Не воскрешать существо"
+        skipButtonText="Пропустить"
       />
 
       <CardSwapModal
         isOpen={evacuationModalOpen}
-        title="Способность карты «Эвакуация»"
-        description="Выберите одно союзное существо на поле боя, чтобы вернуть его обратно в руку, либо откажитесь от эвакуации."
+        title="Эвакуация"
+        description="Вернуть союзное существо в руку"
         cards={evacuationEligibleCards}
         onSelectCard={handleEvacuationChoice}
-        skipButtonText="Ничего не делать"
+        skipButtonText="Пропустить"
       />
 
       <CardSwapModal
         isOpen={coldCalcModalOpen}
-        title="Способность карты «Холодный расчёт»"
-        description="Выберите любое существо из вашей руки, чтобы подменить «Холодный расчёт» прямо в бою, либо ничего не делайте. Заклинание одноразовое."
+        title={
+          currentCardActing?.card.id === 'spatial_shift'
+            ? 'Пространственный Сдвиг'
+            : 'Холодный расчёт'
+        }
+        description="Выберите существо из руки"
         cards={coldCalcEligibleHand}
         onSelectCard={handleColdCalcChoice}
-        skipButtonText="Ничего не делать"
+        skipButtonText="Пропустить"
       />
 
       <CardSwapModal
         isOpen={conjurerModalOpen}
-        title="Способность Заклинателя"
-        description="Выберите, кого призвать на поле боя вместо Заклинателя — Беса или Злого духа. Заклинатель вернётся в руку, а призванный юнит вступит в бой по своей инициативе."
+        title={
+          currentCardActing?.card.id === 'quantum_constructor'
+            ? 'Квантовый Конструктор'
+            : 'Заклинатель'
+        }
+        description="Выберите призыв"
         cards={conjurerAvailableSummons}
         onSelectCard={handleConjurerChoice}
-        skipButtonText="Никого не призывать"
+        skipButtonText="Пропустить"
       />
 
       <DiscardViewerModal
@@ -3796,5 +6372,63 @@ export default function App() {
         onClose={() => setInspectModal(null)}
       />
     </div>
+  );
+}
+
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return {
+      hasError: true,
+      message: error?.message || 'Непредвиденная ошибка интерфейса',
+    };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-dvh w-full bg-[#080c12] text-[#e6eef5] flex items-center justify-center p-4">
+          <div className="w-full max-w-md steel-plate rounded-[6px] p-6 text-center space-y-4">
+            <h1 className="font-display text-xl font-bold uppercase tracking-[0.08em] text-[#eef5fb]">
+              Сбой загрузки интерфейса
+            </h1>
+            <p className="text-xs text-[#9fb5c7] break-words">
+              {this.state.message}
+            </p>
+            <GameButton
+              variant="primary"
+              size="md"
+              onClick={() => window.location.reload()}
+            >
+              Перезагрузить игру
+            </GameButton>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export default function App() {
+  const [resourcesReady, setResourcesReady] = useState(false);
+
+  if (!resourcesReady) {
+    return (
+      <ResourcePreloaderScreen onComplete={() => setResourcesReady(true)} />
+    );
+  }
+
+  return (
+    <AppErrorBoundary>
+      <GameApp />
+    </AppErrorBoundary>
   );
 }

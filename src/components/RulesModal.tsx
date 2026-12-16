@@ -1,214 +1,225 @@
-import React from 'react';
-import { X, ShieldAlert, Swords, Zap, RefreshCw, Skull } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, ShieldAlert, Swords, Zap, RefreshCw, Skull, Shield } from 'lucide-react';
 import { CARD_TYPE_NAMES } from '../data/cards';
 import { CardType } from '../types/game';
 import { GameButton } from './GameButton';
 import { CornerRivets } from './TacticalChrome';
+import { sound } from '../utils/sound';
 
 interface RulesModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+type RulesTabId = 'basics' | 'stats' | 'mechanics';
+
 const CARD_TYPE_HINTS: Record<CardType, string> = {
-  creature: 'Люди, бронетехника, духи и монстры',
-  magic: 'Заклинания и приказы (в основном одноразовые)',
-  virus: 'Пробивает защиту от заклинаний и броню',
+  creature: 'Люди, техника, духи и монстры',
+  magic: 'Заклинания и приказы (обычно 1 раз)',
+  virus: 'Игнорирует защиту от магии и броню',
 };
 
 export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
+  const [activeTab, setActiveTab] = useState<RulesTabId>('basics');
+
   if (!isOpen) return null;
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Правила игры"
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[#05070a]/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 landscape-sm:p-2 overflow-y-auto"
+      className="fixed inset-0 z-[85] bg-[#04070c]/92 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-2xl steel-plate rounded-[6px] overflow-hidden flex flex-col max-h-[90vh] landscape-sm:max-h-[94dvh]"
+        className="relative w-full h-dvh sm:h-[88dvh] sm:max-w-2xl landscape-sm:h-dvh steel-plate sm:rounded-[6px] border-0 sm:border border-[#3d566d] overflow-hidden flex flex-col"
       >
-        <CornerRivets />
+        <CornerRivets tone="rift" />
 
-        {/* Header */}
-        <div className="px-5 py-3.5 landscape-sm:py-2 bg-gradient-to-b from-[#232931] via-[#181c22] to-[#12161b] border-b border-[#343c46] flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <ShieldAlert className="w-5 h-5 text-[#e3655b]" />
-            <h2 className="font-display text-lg font-semibold text-[#f2e8da] tracking-[0.07em] uppercase">
-              Правила игры
+        {/* Fixed Header */}
+        <header className="shrink-0 px-3 sm:px-5 py-2 landscape-sm:py-1.5 bg-gradient-to-b from-[#1f2d3b] via-[#151f29] to-[#0f161e] border-b border-[#34485c] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldAlert className="w-4 h-4 sm:w-5 sm:h-5 text-[#e3655b] shrink-0" />
+            <h2 className="font-display text-sm sm:text-lg font-bold text-[#eef5fb] tracking-[0.06em] uppercase truncate">
+              Правила
             </h2>
           </div>
-          <GameButton
-            variant="secondary"
-            size="xs"
-            onClick={onClose}
-            title="Закрыть правила"
+          <button
+            type="button"
+            onClick={() => {
+              sound.playUiClick();
+              onClose();
+            }}
+            aria-label="Закрыть"
+            className="w-9 h-9 landscape-sm:w-7 landscape-sm:h-7 rounded-[4px] bg-[#141e29] hover:bg-[#1e2d3d] border border-[#34495e] hover:border-[#78cce8] flex items-center justify-center text-[#d2e2f0] hover:text-white transition-colors cursor-pointer shrink-0 active:scale-95"
           >
             <X className="w-4 h-4" />
-          </GameButton>
-        </div>
+          </button>
+        </header>
 
-        {/* Content */}
-        <div className="p-5 overflow-y-auto steel-scrollbar space-y-5 text-sm text-[#d2dae2] leading-relaxed font-sans">
-          {/* Main Objective */}
-          <div className="p-4 rounded-[4px] bg-[#191114] border border-[#542c32]">
-            <h3 className="font-display font-semibold text-[#f27c74] text-sm mb-1.5 uppercase tracking-[0.07em] flex items-center gap-2">
-              <Skull className="w-4 h-4 text-[#eb5757]" />
-              Цель игры
-            </h3>
-            <p className="text-[#e2dad0]">
-              Истощить руку противника!{' '}
-              <strong className="text-[#f7efe4]">
-                Игрок проигрывает, если в начале нового хода у него не осталось ни одной карты в руке.
-              </strong>{' '}
-              Если бой доходит до конца 10-го хода, побеждает сторона, у которой осталось больше карт (в руке + выжившие на поле боя); при равенстве объявляется ничья. В любой момент боя можно нажать «Сдаться», чтобы досрочно завершить партию.
-            </p>
-            <div className="mt-2.5 pt-2.5 border-t border-[#422328] text-xs text-[#cfc6bc] space-y-1">
-              <div>
-                <strong className="text-[#8ad1ea]">Битва:</strong> вы играете собранной в разделе «Колоды» колодой из 15 карт (без дублей); против ИИ бот получает 15 случайных карт своей расы.
-              </div>
-              <div>
-                <strong className="text-[#f09e6c]">Куча-мала:</strong> в битве участвуют сразу все карты каждой расы без ограничений.
-              </div>
-            </div>
-          </div>
+        {/* Fixed 3-Tab Navigation */}
+        <nav className="shrink-0 px-3 sm:px-5 py-2 bg-[#0b1219] border-b border-[#243444] grid grid-cols-3 gap-1.5">
+          {[
+            { id: 'basics' as const, label: 'Основы', icon: Swords },
+            { id: 'stats' as const, label: 'Параметры', icon: Shield },
+            { id: 'mechanics' as const, label: 'Механики', icon: RefreshCw },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  sound.playUiClick();
+                  setActiveTab(tab.id);
+                }}
+                className={`h-9 sm:h-10 landscape-sm:h-8 px-2 rounded-[4px] border flex items-center justify-center gap-1.5 font-display text-[11px] sm:text-xs font-bold uppercase tracking-[0.05em] transition-all cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-b from-[#173647] to-[#0f232e] border-[#66e6d6] text-[#eefaff] shadow-[0_0_12px_rgba(77,226,207,0.2)]'
+                    : 'bg-[#0e151d] border-[#293847] text-[#9bb2c7] hover:text-[#eef5fb]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
 
-          {/* Turn Flow */}
-          <div className="space-y-2">
-            <h3 className="font-display font-semibold text-[#f2e8da] text-sm uppercase tracking-[0.07em] flex items-center gap-2">
-              <Swords className="w-4 h-4 text-[#e08552]" />
-              Как проходит бой
-            </h3>
-            <ol className="list-decimal list-inside space-y-1.5 pl-1 text-[#d2dae2] text-xs sm:text-sm">
-              <li>
-                Каждый игрок тайно выбирает <strong className="text-[#f5ede0]">до 3 карт</strong> из своей руки (клик ЛКМ выставляет карту сразу, ПКМ или кнопка глаза открывают крупный просмотр).
-              </li>
-              <li>Карты одновременно вскрываются на поле боя.</li>
-              <li>
-                Все карты сортируются строго по <strong className="text-[#ff6459]">инициативе ⚡</strong> от большей к меньшей. При равной инициативе порядок определяется случайно.
-              </li>
-              <li>Карты активируют способности по очереди — порядок всегда виден в ленте очереди над полем боя.</li>
-              <li>
-                <strong className="text-[#f0736b]">Уничтоженная</strong> карта выбывает и больше не может действовать.
-              </li>
-              <li>
-                <strong className="text-[#eba05e]">Отключённая</strong> карта пропускает действие на своём ходу и не может уклоняться.
-              </li>
-              <li>
-                <strong className="text-[#7cd0e0]">Выжившие карты</strong> возвращаются обратно в руку владельца с сохранением повреждений брони.
-              </li>
-              <li>
-                Уничтоженные и одноразовые карты отправляются в <strong className="text-[#f5ede0]">сброс (потери)</strong>.
-              </li>
-            </ol>
-          </div>
-
-          {/* Card Types & Armor / Dodge Parameters */}
-          <div className="space-y-2">
-            <h3 className="font-display font-semibold text-[#f2e8da] text-sm uppercase tracking-[0.07em] flex items-center gap-2">
-              <Zap className="w-4 h-4 text-[#74c6e0]" />
-              3 типа карт + Броня и Уворот
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-              {(Object.entries(CARD_TYPE_NAMES) as [CardType, string][]).map(
-                ([typeKey, ruName]) => (
-                  <div
-                    key={typeKey}
-                    className="p-2.5 rounded-[4px] steel-recessed flex flex-col justify-between gap-1"
-                  >
-                    <span className="font-semibold text-[#f2e8da]">{ruName}</span>
-                    <span className="text-[11px] text-[#9aa7b5] leading-snug">
-                      {CARD_TYPE_HINTS[typeKey]}
-                    </span>
+        {/* Scrollable Content */}
+        <div className="flex-1 min-h-0 overflow-y-auto steel-scrollbar p-3 sm:p-5 space-y-3.5 text-xs sm:text-sm text-[#c3d5e3] leading-relaxed font-sans">
+          {activeTab === 'basics' && (
+            <>
+              <div className="p-3 sm:p-4 rounded-[5px] bg-[#191114] border border-[#542c32] space-y-2">
+                <h3 className="font-display font-semibold text-[#f27c74] text-xs sm:text-sm uppercase tracking-[0.06em] flex items-center gap-2">
+                  <Skull className="w-4 h-4 text-[#eb5757]" />
+                  <span>Условия победы</span>
+                </h3>
+                <p className="text-[#dce5ee]">
+                  Игрок проигрывает, если в начале хода у него не осталось карт в руке. Лимит боя — 12 ходов (побеждает сторона с большим числом карт в руке и на столе).
+                </p>
+                <div className="pt-2 border-t border-[#422328] grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                  <div>
+                    <strong className="text-[#8ad1ea]">Битва:</strong> колода из 15 карт (без дублей).
                   </div>
-                )
-              )}
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <div className="p-2.5 rounded-[4px] bg-[#1a1610] border border-[#6e5229] space-y-1">
-                <div className="font-semibold text-[#f7dca8]">Броня (переносится между боями)</div>
-                <p className="text-[11px] text-[#d6c9b4] leading-snug">
-                  Танк (1), Боевые роботы (2) и Каменный голем (1) обладают бронёй. Обычный удар снимает лишь 1 единицу брони до конца всей партии; когда броня падает до 0, цель добивают обычные существа. Антиброневые карты (Танк, Боевые роботы, Самолётная и Вертолётная авиация, Тёмный подрывник, Аномальные и Шаровая молнии, Стихийное бедствие, Скрытый вирус, Артиллерия) игнорируют броню и бьют сразу навылет. А «Энергетический шторм» снимает всю броню с вражеских существ на время текущего боя!
-                </p>
+                  <div>
+                    <strong className="text-[#f0ba73]">Куча-мала:</strong> все карты выбранной расы.
+                  </div>
+                </div>
               </div>
-              <div className="p-2.5 rounded-[4px] bg-[#181224] border border-[#5b3d85] space-y-1">
-                <div className="font-semibold text-[#e9d5ff]">Уворот (по умолчанию 0%)</div>
-                <p className="text-[11px] text-[#d2c3eb] leading-snug">
-                  Призрак и Злой дух имеют 85% уворота от обычных атак. Священник, Молитва и Боевая церковь бьют с точным наведением (игнорируют уворот). Электро-ловушка отключает неходившего врага и полностью снимает с него уворот — пока цель отключена, по ней попадают все!
-                </p>
-              </div>
-            </div>
-          </div>
 
-          {/* Key Abilities and Nuances */}
-          <div className="space-y-2">
-            <h3 className="font-display font-semibold text-[#f2e8da] text-sm uppercase tracking-[0.07em] flex items-center gap-2">
-              <RefreshCw className="w-4 h-4 text-[#c37ee0]" />
-              Особые механики
-            </h3>
-            <div className="p-3.5 rounded-[4px] steel-recessed">
-              <ul className="space-y-2 text-xs sm:text-[13px] text-[#cfd7e0]">
+              <div className="p-3 sm:p-4 rounded-[5px] steel-recessed space-y-2">
+                <h3 className="font-display font-semibold text-[#eef5fb] text-xs sm:text-sm uppercase tracking-[0.06em] flex items-center gap-2">
+                  <Swords className="w-4 h-4 text-[#e08552]" />
+                  <span>Порядок хода</span>
+                </h3>
+                <ol className="list-decimal list-inside space-y-1.5 text-[#c3d5e3]">
+                  <li>Оба игрока тайно ставят до <strong className="text-[#f3f8fc]">3 карт</strong>.</li>
+                  <li>Карты вскрываются и ходят по <strong className="text-[#ff6459]">инициативе ⚡</strong> сверху вниз.</li>
+                  <li><strong className="text-[#f0736b]">Уничтоженная</strong> карта уходит в сброс и не бьёт.</li>
+                  <li><strong className="text-[#eba05e]">Отключённая</strong> пропускает ход и теряет уворот.</li>
+                  <li>Выжившие существа возвращаются в руку с накопленной усталостью и текущим состоянием брони.</li>
+                  <li>Одноразовые заклинания после хода уходят в сброс.</li>
+                </ol>
+              </div>
+            </>
+          )}
+
+          {activeTab === 'stats' && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(Object.entries(CARD_TYPE_NAMES) as [CardType, string][]).map(
+                  ([typeKey, ruName]) => (
+                    <div
+                      key={typeKey}
+                      className="p-2.5 rounded-[4px] steel-recessed flex flex-col justify-between gap-1"
+                    >
+                      <span className="font-display font-semibold text-[#eef5fb] uppercase">
+                        {ruName}
+                      </span>
+                      <span className="text-[11px] text-[#9cb2c7] leading-snug">
+                        {CARD_TYPE_HINTS[typeKey]}
+                      </span>
+                    </div>
+                  )
+                )}
+              </div>
+
+              <div className="p-3 rounded-[4px] bg-[#1a1610] border border-[#6e5229] space-y-1">
+                <div className="font-display font-semibold text-[#f7dca8] uppercase text-xs">
+                  Броня (переносится между боями)
+                </div>
+                <p className="text-[11px] sm:text-xs text-[#d6c9b4]">
+                  Танк (1), Боевые роботы (2) и Каменный голем (1) имеют броню. Обычный удар снимает 1 единицу брони до конца боя; при 0 цель добивается. Заклинания урона и бронебойные карты игнорируют броню.
+                </p>
+              </div>
+
+              <div className="p-3 rounded-[4px] bg-[#181224] border border-[#5b3d85] space-y-1">
+                <div className="font-display font-semibold text-[#e9d5ff] uppercase text-xs">
+                  Уворот
+                </div>
+                <p className="text-[11px] sm:text-xs text-[#d2c3eb]">
+                  Призрак и Злой дух — 85%, Экзо-отряд — 75%. Инквизитор, Молитва, Боевая церковь, Астральный охотник и заклинания Тёмной стороны бьют без промаха. Электро-ловушка снимает уворот.
+                </p>
+              </div>
+
+              <div className="p-3 rounded-[4px] steel-recessed border-[#634c29] space-y-1">
+                <div className="font-display font-semibold text-[#fbbf24] uppercase text-xs flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>Усталость</span>
+                </div>
+                <p className="text-[11px] sm:text-xs text-[#c3d5e3]">
+                  Выход подряд без отдыха даёт −1 к рангу, −15 к инициативе и −15% к увороту за каждый лишний бой. Отдых 1 ход в руке полностью снимает усталость.
+                </p>
+              </div>
+            </>
+          )}
+
+          {activeTab === 'mechanics' && (
+            <div className="p-3 sm:p-4 rounded-[5px] steel-recessed">
+              <ul className="space-y-2.5 text-xs text-[#c3d5e3]">
                 <li>
-                  <strong className="text-[#f0c06c]">Ограничение целей в бою:</strong>{' '}
-                  Существа с инициативой <strong className="text-[#ff786b]">200 и выше</strong> (и отдельные точечные карты вроде «Танка», «Боевых роботов», «Стихийного бедствия» и авиации) поражают <strong className="text-[#f5ede0]">1</strong> цель, а базовые отряды с инициативой <strong className="text-[#ff786b]">ниже 200</strong> — не более <strong className="text-[#f5ede0]">2</strong> целей, выбирая врагов <strong className="text-[#f5ede0]">по наивысшему рангу</strong> (при равном ранге — по большей инициативе). Массовые заклинания («Чума», «Аномальные молнии», «Энергетический шторм», «Великий ужас», «Светошумовая граната», «Молитва», «Артиллерия») действуют на все подходящие цели (до 3 карт).
+                  <strong className="text-[#f0c06c]">Выбор целей:</strong>{' '}
+                  Инициатива ≥ 200 и точечные карты бьют 1 цель; базовые отряды ниже 200 — до 2 целей по наивысшему рангу. Карты без промаха в приоритете бьют по целям с уворотом.
                 </li>
                 <li>
-                  <strong className="text-[#8ad1ea]">Одноразовые карты:</strong> Заклинания («Прогрессивная наука», «Артиллерия», «Самолётная авиация», «Вертолётная авиация», «Беспилотный отряд», «Вызвать резервы», «Холодный расчёт», «Молитва», «Светошумовая граната», «Покров тьмы», «Энергетический шторм», «Аномальные молнии», «Стихийное бедствие», «Страшная болезнь», «Чума», «Шаровая молния», «Гипноз», «Великий ужас»), а также «Медик» и «Скрытый вирус» можно сыграть только один раз за партию! После завершения боя они уходят в сброс.
+                  <strong className="text-[#f0c06c]">Ауры и блокировки:</strong>{' '}
+                  Защита от магии (Инженер, Учёный, Ведьма) и блокировка способности (Снайпер, Боевая церковь, Паразит) спадают сразу после гибели наложившего существа.
                 </li>
                 <li>
-                  <strong className="text-[#f0c06c]">Снятие защиты и блокировки при гибели существа:</strong> Если активная защита от заклинаний (Инженер, Учёный, Ведьма) или блокировка способности (Снайпер, Боевая церковь, Паразит) была наложена существом и это существо погибает в бою, то баф/дебаф сразу спадает. Защита от заклинания («Прогрессивная наука») остаётся активной.
+                  <strong className="text-[#e68e55]">Артиллерист:</strong> на своём ходу превращается в «Артиллерию» и уничтожает всех существ на столе (своих и вражеских), игнорируя броню и защиту.
                 </li>
                 <li>
-                  <strong className="text-[#7cd0d6]">Инженер (ранг 4), Ведьма (ранг 4) и Учёный (ранг 1):</strong> Инженер (инициатива 205) защищает от заклинаний все карты Сопротивления, а <strong className="text-[#c581e3]">Ведьма</strong> (инициатива 205) — делает невидимыми и защищает от заклинаний все карты Тёмной стороны. Учёный (инициатива 189) защищает только союзных существ без брони. Защита Инженера и Учёного снимается «Страшной болезнью».
+                  <strong className="text-[#7ccce6]">Подмена и призыв:</strong>{' '}
+                  «Вызвать резервы» призывает существо «Резервы» (ранг 5); «Холодный расчёт» и «Пространственный Сдвиг» меняют себя на существо из руки; «Заклинатель» призывает Беса или Злого духа.
                 </li>
                 <li>
-                  <strong className="text-[#e68e55]">Артиллерист и скрытое заклинание «Артиллерия»:</strong> Артиллерист (ранг 3, инициатива 104) на своём ходу превращается в скрытое заклинание «Артиллерия» — единственную карту, которая уничтожает вообще всех существ на поле (и своих, и чужих), игнорируя защиту и броню.
-                </li>
-                <li>
-                  <strong className="text-[#7ccce6]">Самолётная и Вертолётная авиация:</strong> Одноразовые заклинания («Самолётная авиация» с инициативой 190 и «Вертолётная авиация» с инициативой 135) уничтожают <strong className="text-[#f5ede0]">1 любое существо</strong> противника, игнорируя броню — эффективны даже против «Демона» и «Каменного голема», но блокируются невидимостью «Ведьмы».
-                </li>
-                <li>
-                  <strong className="text-[#7ccce6]">Вызвать резервы и «Резервы»:</strong> Заклинание «Вызвать резервы» (инициатива 31, одноразовое) призывает на поле боя скрытое существо «Резервы» (ранг 5, инициатива 18), которое сразу вступает в бой и поражает до 2 существ противника с рангом ≤ 5. Если «Резервы» выживают, они попадают в руку.
-                </li>
-                <li>
-                  <strong className="text-[#7ccce6]">Холодный расчёт и Медик:</strong> «Холодный расчёт» (инициатива 169, одноразовое) подменяет себя на любое существо из руки (либо ничего не делает). «Медик» (ранг 1, инициатива 77, одноразовый) реанимирует случайное союзное существо, уничтоженное в текущем бою.
-                </li>
-                <li>
-                  <strong className="text-[#f0c06c]">Электро-ловушка, Священник, Боевая церковь и Молитва:</strong> «Электро-ловушка» (существо, ранг 3, инициатива 148) отключает 1 неходившее заклинание или существо с уворотом противника и полностью снимает уворот. «Священник» (ранг 2, инициатива 170), «Боевая церковь» (ранг 5, инициатива 105) и «Молитва» (инициатива 107) игнорируют уворот; Боевая церковь также блокирует Старого колдуна и Демона.
-                </li>
-                <li>
-                  <strong className="text-[#eb6b63]">Каменный голем (ранг 7, инициатива 12, броня 1):</strong> Тяжёлый бронированный боец Тёмной стороны — поражает 1 существо противника с рангом ≤ 6. За счёт 7-го ранга и брони обычные отряды не способны его остановить — его пробивают «Боевые роботы», «Танк», «Самолётная и Вертолётная авиация» и «Артиллерия» (все игнорируют броню).
-                </li>
-                <li>
-                  <strong className="text-[#eb6b63]">Тёмный подрывник (иниц. 133), Шаровая молния и Аномальные молнии:</strong> Игнорируют броню и мгновенно уничтожают бронированных существ (Подрывник и Шаровая молния — 1 цель, Аномальные молнии — всех с бронёй). «Скрытый вирус» (вирус, инициатива 80) уничтожает «Боевых роботов» навылет, игнорируя броню и щиты от магии.
-                </li>
-                <li>
-                  <strong className="text-[#88c2de]">Боевые роботы, Танк и Демон:</strong> «Боевые роботы» (существо, ранг 8, иниц. 75, броня 2) уничтожают 1 существо любого ранга с пробитием брони; «Танк» (существо, ранг 6, иниц. 105, броня 1) — 1 существо ≤ 7, игнорируя броню. «Демон» (ранг 8, иниц. 100) уничтожает до 2 врагов: существ без брони любого ранга и с бронёй ≤ 6.
-                </li>
-                <li>
-                  <strong className="text-[#c581e3]">Заклинатель, Бес, Злой дух и Призрак:</strong> «Заклинатель» (ранг 4, иниц. 103) призывает «Беса» (существо, ранг 2, иниц. 74, до 2 целей ≤ 3) или «Злого духа» (существо, ранг 2, иниц. 34, уворот 85%, до 2 целей ≤ 2) и возвращается в руку. «Призрак» (ранг 5, иниц. 111, уворот 85%) поражает до 2 существ ≤ 5, кроме Священника и Боевой церкви.
-                </li>
-                <li>
-                  <strong className="text-[#a3e635]">Снайпер, Паразит, Гаргулья, Пикап, Бешеные псы и Некромант:</strong> «Снайпер» (ранг 5, иниц. 290) уничтожает 1 цель ≤ 6 и блокирует Старого колдуна; «Паразит» (ранг 1, иниц. 301) блокирует самое быстрое существо врага. «Пикап с пулемётом» и «Гаргулья» (ранг 5) поражают 1 цель ≤ 4; «Бешеные псы» (ранг 4, иниц. 285) игнорируют защиту. «Некромант» (ранг 2, иниц. 88) возвращает существо ≤ 6 из сброса в руку.
-                </li>
-                <li>
-                  <strong className="text-[#e67373]">Страшная болезнь и снижение ранга:</strong> Отменяет защиту от заклинаний, наложенную Инженером и Учёным, и снижает ранг всех незащищённых существ противника на 1, что сразу влияет на все последующие проверки и выбор целей в этом же бою.
-                </li>
-                <li>
-                  <strong className="text-[#c581e3]">Новые и обновлённые чары Тёмной стороны и тактика подавления:</strong>{' '}
-                  «Покров тьмы» (иниц. 245) накрывает все союзные карты невидимостью (защита от заклинаний); «Энергетический шторм» (иниц. 190) снимает всю броню с вражеских существ до конца текущего боя (в руку она вернётся целой); «Стихийное бедствие» (иниц. 40) поражает 1 сильнейшее существо противника, игнорируя броню; «Гипноз» (иниц. 198) подчиняет самое медленное неходившее существо врага (не действует на заклинания), заставляя его ударить по собственным союзникам; «Великий ужас» и «Светошумовая граната» (оба иниц. 165 — быстрее Вампира) снижают инициативу всех вражеских существ на 30, меняя порядок ходов прямо в бою.
+                  <strong className="text-[#5ce6b0]">Киберпришельцы:</strong>{' '}
+                  «Ядро Восстановления» снимает усталость и штрафы ранга/инициативы со всех союзников в текущем бою; «Фазовая маскировка» даёт союзнику 50% уворота.
                 </li>
               </ul>
             </div>
-          </div>
+          )}
         </div>
 
-        {/* Footer */}
-        <div className="px-5 py-3 bg-[#101318] border-t border-[#2f3741] flex justify-end shrink-0">
-          <GameButton variant="primary" size="md" withOrnaments onClick={onClose}>
+        {/* Fixed Thumb-Zone Footer */}
+        <footer className="shrink-0 px-3 sm:px-5 py-2.5 landscape-sm:py-1.5 bg-[#0b1118] border-t border-[#2a3a4a] flex justify-end">
+          <GameButton
+            variant="primary"
+            size="md"
+            withOrnaments
+            onClick={() => {
+              sound.playUiClick();
+              onClose();
+            }}
+            className="w-full sm:w-auto sm:min-w-[160px]"
+          >
             Понятно
           </GameButton>
-        </div>
+        </footer>
       </div>
     </div>
   );

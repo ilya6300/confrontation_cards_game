@@ -1,5 +1,6 @@
 import React from 'react';
 import { START_MENU_BACKGROUND } from '../data/backgrounds';
+import { useGameSettings } from '../utils/settings';
 
 interface MenuBackgroundProps {
   /**
@@ -13,6 +14,9 @@ interface MenuBackgroundProps {
 export const MenuBackground: React.FC<MenuBackgroundProps> = ({
   tone = 'bright',
 }) => {
+  const { graphicsPreset } = useGameSettings();
+  const animateDrift = graphicsPreset !== 'eco';
+
   const imgToneClass =
     tone === 'bright'
       ? 'brightness-[1.14] contrast-[1.04]'
@@ -25,16 +29,20 @@ export const MenuBackground: React.FC<MenuBackgroundProps> = ({
       {/* 3-axis coprime sinusoidal GPU drift (X, Y, subtle breathing zoom) with zero corner stops */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -inset-6 overflow-hidden select-none"
+        className={`pointer-events-none absolute ${
+          animateDrift ? '-inset-6' : 'inset-0'
+        } overflow-hidden select-none`}
       >
-        <div className="w-full h-full animate-menu-bg-x">
-          <div className="w-full h-full animate-menu-bg-y">
+        <div className={`w-full h-full ${animateDrift ? 'animate-menu-bg-x' : ''}`}>
+          <div className={`w-full h-full ${animateDrift ? 'animate-menu-bg-y' : ''}`}>
             <img
               src={START_MENU_BACKGROUND}
               alt=""
               referrerPolicy="no-referrer"
               draggable={false}
-              className={`w-full h-full object-cover object-center block select-none animate-menu-bg-scale ${imgToneClass}`}
+              className={`w-full h-full object-cover object-center block select-none ${
+                animateDrift ? 'animate-menu-bg-scale' : ''
+              } ${imgToneClass}`}
             />
           </div>
         </div>
@@ -44,11 +52,15 @@ export const MenuBackground: React.FC<MenuBackgroundProps> = ({
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(8,10,14,0.14)_0%,rgba(7,9,13,0.32)_66%,rgba(5,6,9,0.58)_100%)]"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(12,24,36,0.24)_0%,rgba(8,16,24,0.56)_62%,rgba(5,9,14,0.82)_100%)]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#07090d]/42 via-transparent to-[#06080b]/58"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#081018]/72 via-[#091520]/20 to-[#060a10]/84"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_72%_28%,rgba(74,166,204,0.16)_0%,transparent_48%),radial-gradient(circle_at_24%_36%,rgba(196,104,52,0.12)_0%,transparent_44%)]"
           />
         </>
       )}
@@ -56,14 +68,14 @@ export const MenuBackground: React.FC<MenuBackgroundProps> = ({
       {tone === 'dim' && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(8,10,14,0.42)_0%,rgba(6,8,12,0.68)_72%,rgba(4,5,7,0.82)_100%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(10,16,24,0.5)_0%,rgba(6,10,16,0.74)_72%,rgba(4,7,11,0.88)_100%)]"
         />
       )}
 
       {tone === 'catalog' && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(7,9,13,0.62)_0%,rgba(6,8,11,0.8)_68%,rgba(4,5,7,0.92)_100%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(9,14,21,0.66)_0%,rgba(6,10,15,0.84)_68%,rgba(4,7,11,0.94)_100%)]"
         />
       )}
     </>

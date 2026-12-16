@@ -1,15 +1,23 @@
 import React from 'react';
-import { BattleFormat, CardSide, DefeatReason } from '../types/game';
+import { BattleFormat, CampaignChapterId, CardSide, DefeatReason } from '../types/game';
+import { getCardById } from '../data/cards';
+import {
+  BattleEconomyRewardSummary,
+  CampaignCardGrantResult,
+} from '../utils/economy';
 import { GameButton } from './GameButton';
 import { CornerRivets, LedCounter, RiftDivider } from './TacticalChrome';
+import { AmethystIcon, CreditHoloIcon } from './CurrencyIcons';
 import {
   Trophy,
   Skull,
   Scale,
   RotateCcw,
   Home,
-  ArrowRight,
+  Play,
+  Swords,
   Map as MapIcon,
+  Sparkles,
 } from 'lucide-react';
 
 interface GameOverModalProps {
@@ -21,20 +29,29 @@ interface GameOverModalProps {
   player2Name?: string;
   roundsCount: number;
   defeatReason?: DefeatReason;
+  vipLostCardName?: string;
   isDraw?: boolean;
   isBotMode?: boolean;
+  isOnlineMode?: boolean;
   battleFormat?: BattleFormat;
   finalCardCounts?: {
     player1: number;
     player2: number;
   };
   isCampaign?: boolean;
+  isTraining?: boolean;
+  campaignSide?: CardSide;
+  campaignChapterId?: CampaignChapterId;
   campaignStageId?: number;
   isPlayer1Winner?: boolean;
   hasNextCampaignStage?: boolean;
+  unlockedCardReward?: CampaignCardGrantResult | null;
+  battleReward?: BattleEconomyRewardSummary | null;
   onNextStage?: () => void;
   onViewFinale?: () => void;
   onReturnToMap?: () => void;
+  onSelectTrainingRace?: () => void;
+  onBackToOnlineLobby?: () => void;
   onRestart: () => void;
   onHome: () => void;
 }
@@ -44,333 +61,388 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   winnerSide,
   winnerName,
   loserName,
-  player1Name = 'Игрок 1',
-  player2Name = 'Противник',
+  player1Name = 'Вы',
+  player2Name = 'Враг',
   roundsCount,
   defeatReason = 'empty_hand',
+  vipLostCardName,
   isDraw = false,
   isBotMode = false,
+  isOnlineMode = false,
   battleFormat,
   finalCardCounts,
   isCampaign = false,
+  isTraining = false,
+  campaignChapterId = 'citadel',
   campaignStageId,
   isPlayer1Winner = false,
   hasNextCampaignStage = false,
+  unlockedCardReward = null,
+  battleReward = null,
   onNextStage,
   onViewFinale,
   onReturnToMap,
+  onSelectTrainingRace,
+  onBackToOnlineLobby,
   onRestart,
   onHome,
 }) => {
   if (!isOpen) return null;
 
+  const rewardCard = unlockedCardReward
+    ? getCardById(unlockedCardReward.cardId)
+    : undefined;
+
   const isTurnLimit = defeatReason === 'turn_limit';
   const isSurrender = defeatReason === 'surrender';
+  const isVipLost = defeatReason === 'vip_lost';
 
   const isVictoryVisual =
     !isDraw &&
-    !isSurrender &&
-    (isCampaign || isBotMode ? isPlayer1Winner : true);
+    (!isSurrender || (isOnlineMode && isPlayer1Winner)) &&
+    !isVipLost &&
+    (isCampaign || isBotMode || isOnlineMode ? isPlayer1Winner : true);
 
-  const toneIsBlue =
-    !isDraw &&
-    !isSurrender &&
-    (isCampaign || isBotMode ? isPlayer1Winner : winnerSide === 'resistance');
+  const toneSide: CardSide = isVictoryVisual ? winnerSide : 'dark_side';
+  const toneIsBlue = !isDraw && toneSide === 'resistance';
+  const toneIsCyber = !isDraw && toneSide === 'cyber_aliens';
 
-  const formatTitle =
-    battleFormat === 'custom_15'
-      ? 'Битва (15 карт)'
-      : battleFormat === 'all_cards'
-      ? 'Куча-мала'
-      : 'Битва';
+  const formatTitle = isTraining
+    ? 'Тренировка'
+    : battleFormat === 'custom_15'
+    ? isOnlineMode
+      ? 'Сетевая Битва 15'
+      : 'Битва 15'
+    : battleFormat === 'all_cards'
+    ? isOnlineMode
+      ? 'Сетевая Куча-мала 1×1'
+      : 'Куча-мала'
+    : 'Битва';
 
-  const kickerLabel = isDraw
-    ? isCampaign
-      ? `Этап ${campaignStageId} · Ничья`
-      : isTurnLimit
-      ? `${formatTitle} · Ничья на 10-м ходу`
-      : `${formatTitle} · Ничья`
-    : isSurrender
-    ? isCampaign
-      ? `Этап ${campaignStageId} · Выход из боя`
-      : `${formatTitle} · Досрочно`
-    : isTurnLimit
-    ? isCampaign
-      ? isPlayer1Winner
-        ? `Этап ${campaignStageId} · Итог 10 ходов`
-        : `Этап ${campaignStageId} · Поражение по картам`
-      : `${formatTitle} · Итог 10 ходов`
-    : isCampaign
-    ? isPlayer1Winner
-      ? hasNextCampaignStage
-        ? `Этап ${campaignStageId} пройден`
-        : 'Кампания завершена'
-      : `Этап ${campaignStageId} · Поражение`
-    : `${formatTitle} завершена`;
+  const kickerLabel = isCampaign
+    ? `${campaignChapterId === 'world' ? 'Мир' : 'Глава I'} · Этап ${campaignStageId}`
+    : formatTitle;
 
   const headlineText = isDraw
-    ? 'Ничья по итогам боя'
+    ? 'Ничья'
+    : isVipLost
+    ? 'Миссия провалена'
     : isSurrender
-    ? isBotMode || isCampaign
+    ? isOnlineMode
+      ? isPlayer1Winner
+        ? 'Соперник сдался'
+        : 'Вы сдались'
+      : isBotMode || isCampaign
       ? 'Вы сдались'
       : `${loserName} сдаётся`
     : isCampaign
     ? isPlayer1Winner
-      ? hasNextCampaignStage
-        ? `Этап ${campaignStageId} взят!`
-        : 'Победа в кампании!'
-      : isTurnLimit
-      ? 'Поражение по картам'
-      : 'Отряд разгромлен'
-    : isBotMode
-    ? isPlayer1Winner
-      ? isTurnLimit
-        ? 'Победа по картам!'
-        : 'Победа!'
-      : isTurnLimit
-      ? 'Поражение по картам'
+      ? `Этап ${campaignStageId} пройден`
       : 'Поражение'
-    : `${winnerName} побеждает!`;
+    : isBotMode || isOnlineMode
+    ? isPlayer1Winner
+      ? 'Победа!'
+      : 'Поражение'
+    : `${winnerName} побеждает`;
 
-  const winnerCardCount = finalCardCounts
-    ? isPlayer1Winner
-      ? finalCardCounts.player1
-      : finalCardCounts.player2
-    : undefined;
-  const loserCardCount = finalCardCounts
-    ? isPlayer1Winner
-      ? finalCardCounts.player2
-      : finalCardCounts.player1
-    : undefined;
+  const statusTag = isVipLost
+    ? `Погиб: ${vipLostCardName ?? 'Специалист'}`
+    : isSurrender
+    ? 'Выход из боя'
+    : isTurnLimit
+    ? 'Лимит 12 ходов'
+    : isDraw
+    ? 'Карты закончились'
+    : `Победитель: ${winnerName}`;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#05070a]/90 backdrop-blur-md flex items-center justify-center p-4 landscape-sm:p-2">
+    <div className="fixed inset-0 z-50 bg-[#04070c]/92 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden">
       <div
-        className={`relative w-full max-w-md max-h-[92dvh] overflow-y-auto steel-scrollbar steel-plate rounded-[6px] p-6 landscape-sm:p-4 flex flex-col items-center text-center ${
+        className={`relative w-full h-dvh sm:h-auto sm:max-h-[92dvh] sm:max-w-md landscape-sm:h-dvh steel-plate sm:rounded-[6px] border-0 sm:border flex flex-col overflow-hidden ${
           isDraw
-            ? 'border-[#8a6d3b]'
+            ? 'sm:border-[#8a6d3b]'
             : toneIsBlue
-            ? 'border-[#497b8c]'
-            : 'border-[#7a3136]'
+            ? 'sm:border-[#497b8c]'
+            : toneIsCyber
+            ? 'sm:border-[#2c6e55]'
+            : 'sm:border-[#7a3136]'
         }`}
       >
-        <CornerRivets tone={toneIsBlue ? 'rift' : 'dark'} />
+        <CornerRivets tone={toneIsBlue || toneIsCyber ? 'rift' : 'dark'} />
 
         {/* Subtle Faction Backlight Glow */}
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-48 rounded-full blur-3xl opacity-25 ${
+          className={`pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-72 h-44 rounded-full blur-3xl opacity-25 ${
             isDraw
               ? 'bg-[#e3a349]'
               : toneIsBlue
               ? 'bg-[#5dbad9]'
+              : toneIsCyber
+              ? 'bg-[#34d399]'
               : 'bg-[#d94136]'
           }`}
         />
 
-        {/* Forged Emblem Crest */}
-        <div
-          className={`relative z-10 w-16 h-16 landscape-sm:w-11 landscape-sm:h-11 shrink-0 btn-chamfer steel-recessed flex items-center justify-center mb-4 landscape-sm:mb-2 shadow-xl ${
-            isDraw
-              ? 'border-[#d49a4c] text-[#f0ba73]'
-              : toneIsBlue
-              ? 'border-[#67c2de] text-[#8ad6ee]'
-              : 'border-[#c9423f] text-[#eb6a61]'
-          }`}
-        >
-          {isDraw ? (
-            <Scale className="w-8 h-8" />
-          ) : isVictoryVisual ? (
-            <Trophy className="w-8 h-8" />
-          ) : (
-            <Skull className="w-8 h-8" />
-          )}
-        </div>
-
-        {/* Title */}
-        <div className="relative z-10 w-full flex flex-col items-center mb-4">
-          <div className="font-led text-[10px] sm:text-[11px] uppercase tracking-[0.22em] text-[#98a3af] mb-1">
-            {kickerLabel}
-          </div>
-          <h2
-            className={`font-display text-2xl sm:text-3xl font-bold uppercase tracking-[0.07em] ${
+        {/* Scrollable Content Only When Short Viewport */}
+        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto steel-scrollbar p-4 sm:p-6 landscape-sm:p-3 flex flex-col items-center justify-center text-center space-y-3.5">
+          <div
+            className={`w-14 h-14 landscape-sm:w-10 landscape-sm:h-10 shrink-0 btn-chamfer steel-recessed flex items-center justify-center shadow-xl ${
               isDraw
-                ? 'text-transparent bg-clip-text bg-gradient-to-b from-[#fdf3e0] via-[#efc57f] to-[#b8823c]'
+                ? 'border-[#d49a4c] text-[#f0ba73]'
                 : toneIsBlue
-                ? 'text-transparent bg-clip-text bg-gradient-to-b from-[#edf8fc] via-[#a7dfef] to-[#5eaac4]'
-                : 'text-transparent bg-clip-text bg-gradient-to-b from-[#faeae6] via-[#eb8b75] to-[#c44339]'
-            } drop-shadow-[0_3px_10px_rgba(0,0,0,0.95)]`}
+                ? 'border-[#67c2de] text-[#8ad6ee]'
+                : toneIsCyber
+                ? 'border-[#34d399] text-[#5ce6b0]'
+                : 'border-[#c9423f] text-[#eb6a61]'
+            }`}
           >
-            {headlineText}
-          </h2>
-          <RiftDivider className="w-52 mt-2.5" />
-        </div>
+            {isDraw ? (
+              <Scale className="w-7 h-7 landscape-sm:w-5 landscape-sm:h-5" />
+            ) : isVictoryVisual ? (
+              <Trophy className="w-7 h-7 landscape-sm:w-5 landscape-sm:h-5" />
+            ) : (
+              <Skull className="w-7 h-7 landscape-sm:w-5 landscape-sm:h-5" />
+            )}
+          </div>
 
-        {/* Summary Readout */}
-        <div className="relative z-10 p-3.5 rounded-[4px] steel-recessed text-xs text-[#c8d0d8] space-y-2.5 w-full mb-6">
-          {isDraw ? (
-            <p className="leading-relaxed">
-              {isTurnLimit
-                ? `По истечении 10 ходов у обеих сторон осталось одинаковое количество карт (${finalCardCounts?.player1 ?? 0} : ${finalCardCounts?.player2 ?? 0}).`
-                : 'У обеих сторон одновременно закончились все карты в руке.'}
-            </p>
-          ) : isSurrender ? (
-            <p className="leading-relaxed">
-              Сторона <span className="font-semibold text-[#eb6e65]">{loserName}</span> сдалась и покинула поле боя.
-            </p>
-          ) : isTurnLimit ? (
-            <p className="leading-relaxed">
-              По истечении <span className="font-semibold text-[#efe5d7]">10 ходов</span> победила сторона{' '}
-              <span className="font-semibold text-[#8ad6ee]">{winnerName}</span>, сохранив больше карт
-              {winnerCardCount !== undefined && loserCardCount !== undefined
-                ? ` (${winnerCardCount} против ${loserCardCount})`
-                : ''}
-              .
-            </p>
-          ) : (
-            <p className="leading-relaxed">
-              У стороны{' '}
-              <span className="font-semibold text-[#eb6e65]">{loserName}</span>{' '}
-              закончились все карты в руке перед началом нового боя.
-            </p>
-          )}
+          <div className="w-full flex flex-col items-center space-y-1">
+            <div className="font-led text-[10px] sm:text-[11px] uppercase tracking-[0.16em] text-[#90a6ba]">
+              {kickerLabel}
+            </div>
+            <h2
+              className={`font-display text-2xl sm:text-3xl landscape-sm:text-xl font-bold uppercase tracking-[0.06em] ${
+                isDraw
+                  ? 'text-transparent bg-clip-text bg-gradient-to-b from-[#fdf3e0] via-[#efc57f] to-[#b8823c]'
+                  : toneIsBlue
+                  ? 'text-transparent bg-clip-text bg-gradient-to-b from-[#edf8fc] via-[#a7dfef] to-[#5eaac4]'
+                  : toneIsCyber
+                  ? 'text-transparent bg-clip-text bg-gradient-to-b from-[#ecfdf5] via-[#6ee7b7] to-[#2ea87e]'
+                  : 'text-transparent bg-clip-text bg-gradient-to-b from-[#faeae6] via-[#eb8b75] to-[#c44339]'
+              }`}
+            >
+              {headlineText}
+            </h2>
+            <div className="text-xs text-[#b5c7d9] font-medium">{statusTag}</div>
+            <RiftDivider className="w-44 pt-1" />
+          </div>
 
-          {isTurnLimit && finalCardCounts && (
-            <div className="pt-2 border-t border-[#252c35] space-y-1.5">
-              <div className="font-display text-[10px] uppercase tracking-[0.12em] text-[#8d98a5]">
-                Осталось карт (рука + поле боя)
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-left">
-                <div className="px-2.5 py-1.5 rounded-[3px] bg-[#11151b] border border-[#2a323c] flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-[#cfd8e0] truncate">
-                    {player1Name}
-                  </span>
+          {/* Compact Readout Panel */}
+          <div className="w-full p-3 rounded-[5px] steel-recessed border-[#2a3a4a] text-xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display text-[11px] uppercase tracking-[0.08em] text-[#90a6ba]">
+                Ходы
+              </span>
+              <LedCounter value={`${String(roundsCount).padStart(2, '0')}/12`} size="xs" />
+            </div>
+
+            {isTurnLimit && finalCardCounts && (
+              <div className="pt-2 border-t border-[#253342] grid grid-cols-2 gap-2 text-left">
+                <div className="px-2.5 py-1.5 rounded-[3px] bg-[#0b1118] border border-[#293a4a] flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] text-[#d5e3ef] truncate">{player1Name}</span>
                   <LedCounter value={finalCardCounts.player1} size="xs" />
                 </div>
-                <div className="px-2.5 py-1.5 rounded-[3px] bg-[#11151b] border border-[#2a323c] flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-[#cfd8e0] truncate">
-                    {player2Name}
-                  </span>
+                <div className="px-2.5 py-1.5 rounded-[3px] bg-[#0b1118] border border-[#293a4a] flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] text-[#d5e3ef] truncate">{player2Name}</span>
                   <LedCounter value={finalCardCounts.player2} size="xs" />
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {isCampaign && isPlayer1Winner && !isDraw && hasNextCampaignStage && (
-            <p className="text-[#86efac] font-medium">
-              Открыт следующий этап кампании: Этап {(campaignStageId ?? 1) + 1}!
-            </p>
-          )}
+            {isCampaign && isPlayer1Winner && !isDraw && unlockedCardReward && rewardCard && (
+              <div className="pt-2 border-t border-[#253342]">
+                <div className="flex items-center gap-2.5 p-2 rounded-[4px] bg-[#0c1a24] border border-[#3e7d94]/80 text-left">
+                  <img
+                    src={rewardCard.image}
+                    alt={rewardCard.name}
+                    referrerPolicy="no-referrer"
+                    className="w-10 h-12 rounded-[3px] object-cover object-top border border-[#72c8e6]/70 shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1 font-led text-[10px] uppercase tracking-[0.1em] text-[#7ed6f2]">
+                      <Sparkles className="w-3 h-3 shrink-0" />
+                      <span>
+                        {unlockedCardReward.unlockedNewCard
+                          ? 'Новая карта'
+                          : unlockedCardReward.bonusCredits > 0
+                          ? `Макс. +${unlockedCardReward.bonusCredits} кр.`
+                          : `Копия ${unlockedCardReward.copiesAfter}/${unlockedCardReward.requiredForNext ?? 0}`}
+                      </span>
+                    </div>
+                    <div className="font-display text-sm font-bold text-[#eef6fc] truncate">
+                      {rewardCard.name}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
-          <div className="flex items-center justify-center gap-2 pt-2 border-t border-[#252c35]">
-            <span className="font-display text-[11px] uppercase tracking-[0.1em] text-[#98a3af]">
-              Проведено ходов
-            </span>
-            <LedCounter value={`${String(roundsCount).padStart(2, '0')}/10`} size="sm" />
+            {battleReward && (
+              <div className="pt-2 border-t border-[#253342] space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-display text-[11px] uppercase tracking-[0.08em] text-[#90a6ba]">
+                    Награда
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5 font-led text-xs tabular-nums">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-[#0b1824] border border-[#345c73] text-[#9de6fc]">
+                      <CreditHoloIcon className="w-3.5 h-2.5" />+
+                      {battleReward.creditsEarned.toLocaleString('ru-RU')}
+                    </span>
+                    {battleReward.amethystsEarned > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-[#1e1230] border border-[#7240a3] text-[#e9d5ff]">
+                        <AmethystIcon className="w-3 h-3" />+
+                        {battleReward.amethystsEarned}
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded-[3px] bg-[#1c160d] border border-[#735529] text-[#f4c27a]">
+                      +{battleReward.xpEarned} XP
+                    </span>
+                  </div>
+                </div>
+
+                {battleReward.updatedQuestTitles.length > 0 && (
+                  <div className="text-[11px] text-[#86efac] text-left truncate">
+                    {battleReward.updatedQuestTitles.join(' · ')}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Actions */}
-        <div className="relative z-10 w-full space-y-2.5">
+        {/* Fixed Thumb-Zone Icon Actions Row */}
+        <footer className="relative z-10 shrink-0 px-3 sm:px-5 py-2.5 landscape-sm:py-2 bg-[#0b1118] border-t border-[#2a3a4a]">
           {isCampaign ? (
-            <>
-              {isPlayer1Winner && !isDraw && hasNextCampaignStage && onNextStage && (
+            <div className="grid grid-cols-3 gap-2">
+              {isPlayer1Winner && !isDraw && hasNextCampaignStage && onNextStage ? (
                 <GameButton
                   variant="emerald"
                   size="lg"
                   fullWidth
-                  withOrnaments
                   onClick={onNextStage}
+                  aria-label="Следующий этап"
+                  title="Следующий этап"
                 >
-                  <span>Следующий этап</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <Play className="w-5 h-5 fill-current" />
                 </GameButton>
-              )}
-
-              {(!isPlayer1Winner || isDraw) && (
+              ) : isPlayer1Winner && !isDraw && !hasNextCampaignStage && onViewFinale ? (
                 <GameButton
-                  variant="primary"
+                  variant="emerald"
                   size="lg"
                   fullWidth
-                  withOrnaments
-                  onClick={onRestart}
+                  onClick={onViewFinale}
+                  aria-label="Финал"
+                  title="Финал"
                 >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Попробовать снова</span>
+                  <Trophy className="w-5 h-5" />
                 </GameButton>
-              )}
-
-              {isPlayer1Winner &&
-                !isDraw &&
-                !hasNextCampaignStage &&
-                onViewFinale && (
-                  <GameButton
-                    variant="emerald"
-                    size="lg"
-                    fullWidth
-                    withOrnaments
-                    onClick={onViewFinale}
-                  >
-                    <Trophy className="w-4 h-4" />
-                    <span>Посмотреть финал кампании</span>
-                  </GameButton>
-                )}
-
-              {onReturnToMap && (
-                <GameButton
-                  variant={
-                    isPlayer1Winner && !isDraw && !hasNextCampaignStage
-                      ? 'emerald'
-                      : 'secondary'
-                  }
-                  size={isPlayer1Winner && !isDraw && !hasNextCampaignStage ? 'lg' : 'md'}
-                  fullWidth
-                  withOrnaments={isPlayer1Winner && !isDraw && !hasNextCampaignStage}
-                  onClick={onReturnToMap}
-                >
-                  <MapIcon className="w-4 h-4 text-[#8ad1ea]" />
-                  <span>На карту кампании</span>
-                </GameButton>
-              )}
-
-              {isPlayer1Winner && !isDraw && (
+              ) : (
                 <GameButton
                   variant="secondary"
-                  size="md"
+                  size="lg"
                   fullWidth
-                  onClick={onRestart}
+                  onClick={onHome}
+                  aria-label="В меню"
+                  title="В меню"
                 >
-                  <RotateCcw className="w-4 h-4 text-[#9ea8b4]" />
-                  <span>Переиграть этап</span>
+                  <Home className="w-5 h-5 text-[#9ea8b4]" />
                 </GameButton>
               )}
-            </>
+
+              <GameButton
+                variant={!isPlayer1Winner || isDraw ? 'primary' : 'secondary'}
+                size="lg"
+                fullWidth
+                onClick={onRestart}
+                aria-label="Повторить"
+                title="Повторить"
+              >
+                <RotateCcw className="w-5 h-5" />
+              </GameButton>
+
+              {onReturnToMap ? (
+                <GameButton
+                  variant="secondary"
+                  size="lg"
+                  fullWidth
+                  onClick={onReturnToMap}
+                  aria-label="Карта кампании"
+                  title="Карта кампании"
+                >
+                  <MapIcon className="w-5 h-5 text-[#8ad1ea]" />
+                </GameButton>
+              ) : (
+                <GameButton
+                  variant="secondary"
+                  size="lg"
+                  fullWidth
+                  onClick={onHome}
+                  aria-label="В меню"
+                  title="В меню"
+                >
+                  <Home className="w-5 h-5 text-[#9ea8b4]" />
+                </GameButton>
+              )}
+            </div>
           ) : (
-            <>
+            <div
+              className={`grid gap-2 ${
+                isTraining && onSelectTrainingRace ? 'grid-cols-3' : 'grid-cols-2'
+              }`}
+            >
               <GameButton
                 variant={isVictoryVisual ? 'emerald' : 'primary'}
                 size="lg"
                 fullWidth
-                withOrnaments
-                onClick={onRestart}
+                onClick={
+                  isOnlineMode && onBackToOnlineLobby
+                    ? onBackToOnlineLobby
+                    : onRestart
+                }
+                aria-label={
+                  isOnlineMode
+                    ? 'В комнату (реванш)'
+                    : isTraining
+                    ? 'Повторить'
+                    : 'Реванш'
+                }
+                title={
+                  isOnlineMode
+                    ? 'В комнату (реванш)'
+                    : isTraining
+                    ? 'Повторить'
+                    : 'Реванш'
+                }
               >
-                <RotateCcw className="w-4 h-4" />
-                <span>Сыграть реванш</span>
+                <RotateCcw className="w-5 h-5" />
               </GameButton>
+
+              {isTraining && onSelectTrainingRace && (
+                <GameButton
+                  variant="secondary"
+                  size="lg"
+                  fullWidth
+                  onClick={onSelectTrainingRace}
+                  aria-label="Сменить расу"
+                  title="Сменить расу"
+                >
+                  <Swords className="w-5 h-5 text-[#6ee7b7]" />
+                </GameButton>
+              )}
 
               <GameButton
                 variant="secondary"
-                size="md"
+                size="lg"
                 fullWidth
                 onClick={onHome}
+                aria-label="В меню"
+                title="В меню"
               >
-                <Home className="w-4 h-4 text-[#9ea8b4]" />
-                <span>В главное меню</span>
+                <Home className="w-5 h-5 text-[#9ea8b4]" />
               </GameButton>
-            </>
+            </div>
           )}
-        </div>
+        </footer>
       </div>
     </div>
   );

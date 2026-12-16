@@ -9,6 +9,62 @@ import {
 } from '../types/game';
 import { getCardById } from '../data/cards';
 
+export const FATIGUE_RANK_PENALTY = 1;
+export const FATIGUE_INITIATIVE_PENALTY = 15;
+export const FATIGUE_DODGE_PENALTY = 15;
+
+export function getFatiguedCardStats(
+  card: CardDefinition,
+  fatigueLevel = 0
+): { rank: number; initiative: number; dodge: number; fatigueLevel: number } {
+  const safeFatigue = card.isSingleUse ? 0 : Math.max(0, Math.floor(fatigueLevel));
+  const baseDodge = card.dodge ?? 0;
+  return {
+    rank: Math.max(0, card.rank - safeFatigue * FATIGUE_RANK_PENALTY),
+    initiative: Math.max(1, card.initiative - safeFatigue * FATIGUE_INITIATIVE_PENALTY),
+    dodge:
+      baseDodge > 0
+        ? Math.max(0, baseDodge - safeFatigue * FATIGUE_DODGE_PENALTY)
+        : 0,
+    fatigueLevel: safeFatigue,
+  };
+}
+
+export function updatePlayerFatigueAfterBattle(
+  handAfterBattle: CardDefinition[],
+  finalQueue: BattleCard[],
+  owner: 'player1' | 'player2',
+  prevFatigue: Record<string, number> = {}
+): Record<string, number> {
+  const deployedIds = new Set<string>();
+  const clearedFatigueIds = new Set<string>();
+  for (const bCard of finalQueue) {
+    if (bCard.owner !== owner || bCard.isPredeployedAlly) continue;
+    deployedIds.add(bCard.card.id);
+    if (bCard.restoredStatsThisBattle) {
+      clearedFatigueIds.add(bCard.card.id);
+    }
+    if (bCard.originCardIds) {
+      for (const originId of bCard.originCardIds) {
+        deployedIds.add(originId);
+        if (bCard.restoredStatsThisBattle) {
+          clearedFatigueIds.add(originId);
+        }
+      }
+    }
+  }
+
+  const nextFatigue: Record<string, number> = {};
+  for (const card of handAfterBattle) {
+    if (card.isSingleUse) continue;
+    if (clearedFatigueIds.has(card.id)) continue;
+    if (deployedIds.has(card.id)) {
+      nextFatigue[card.id] = (prevFatigue[card.id] ?? 0) + 1;
+    }
+  }
+  return nextFatigue;
+}
+
 let logCounter = 0;
 export function createLogEntry(
   type: LogEntry['type'],
@@ -104,13 +160,20 @@ export function matchesFilter(
   }
 
   // Armor & Dodge attribute filters
-  if (filter.hasArmor && target.currentArmor <= 0) {
+  const inherentArmor = getCardById(target.card.id)?.armor ?? target.card.armor ?? 0;
+  if (filter.hasArmor && target.currentArmor <= 0 && inherentArmor <= 0) {
+    return false;
+  }
+  if (filter.hasCurrentArmor && target.currentArmor <= 0) {
     return false;
   }
   if (filter.maxArmor !== undefined && target.currentArmor > filter.maxArmor) {
     return false;
   }
-  if (filter.hasDodge && target.currentDodge <= 0 && (target.card.dodge ?? 0) <= 0) {
+  if (filter.hasDodge === true && target.currentDodge <= 0 && (target.card.dodge ?? 0) <= 0) {
+    return false;
+  }
+  if (filter.hasDodge === false && target.currentDodge > 0) {
     return false;
   }
 
@@ -172,48 +235,66 @@ export function getAvailableSummonOptions(
   return result;
 }
 
+function hasActiveDodge(target: BattleCard): boolean {
+  return !target.isDisabled && target.currentDodge > 0;
+}
+
+function compareByTargetPriority(
+  a: BattleCard,
+  b: BattleCard,
+  priority?: TargetFilter['priority']
+): number {
+  if (priority === 'armor_first') {
+    const aInherentArmor = getCardById(a.card.id)?.armor ?? a.card.armor ?? 0;
+    const bInherentArmor = getCardById(b.card.id)?.armor ?? b.card.armor ?? 0;
+    const aArmorScore = a.currentArmor > 0 ? 2 : aInherentArmor > 0 ? 1 : 0;
+    const bArmorScore = b.currentArmor > 0 ? 2 : bInherentArmor > 0 ? 1 : 0;
+    if (bArmorScore !== aArmorScore) {
+      return bArmorScore - aArmorScore;
+    }
+    if (b.currentRank !== a.currentRank) {
+      return b.currentRank - a.currentRank;
+    }
+    return b.currentInitiative - a.currentInitiative;
+  }
+  if (priority === 'highest_rank') {
+    if (b.currentRank !== a.currentRank) {
+      return b.currentRank - a.currentRank;
+    }
+    return b.currentInitiative - a.currentInitiative;
+  }
+  if (priority === 'lowest_rank') {
+    if (a.currentRank !== b.currentRank) {
+      return a.currentRank - b.currentRank;
+    }
+    return b.currentInitiative - a.currentInitiative;
+  }
+  if (priority === 'highest_initiative') {
+    if (b.currentInitiative !== a.currentInitiative) {
+      return b.currentInitiative - a.currentInitiative;
+    }
+    return b.currentRank - a.currentRank;
+  }
+  if (priority === 'lowest_initiative') {
+    if (a.currentInitiative !== b.currentInitiative) {
+      return a.currentInitiative - b.currentInitiative;
+    }
+    return b.currentRank - a.currentRank;
+  }
+  return 0;
+}
+
 function sortTargetsByPriority(
   targets: BattleCard[],
   priority?: TargetFilter['priority']
 ): BattleCard[] {
-  if (priority === 'highest_rank') {
-    return [...targets].sort((a, b) => {
-      if (b.currentRank !== a.currentRank) {
-        return b.currentRank - a.currentRank;
-      }
-      return b.currentInitiative - a.currentInitiative;
-    });
-  }
-  if (priority === 'lowest_rank') {
-    return [...targets].sort((a, b) => {
-      if (a.currentRank !== b.currentRank) {
-        return a.currentRank - b.currentRank;
-      }
-      return b.currentInitiative - a.currentInitiative;
-    });
-  }
-  if (priority === 'highest_initiative') {
-    return [...targets].sort((a, b) => {
-      if (b.currentInitiative !== a.currentInitiative) {
-        return b.currentInitiative - a.currentInitiative;
-      }
-      return b.currentRank - a.currentRank;
-    });
-  }
-  if (priority === 'lowest_initiative') {
-    return [...targets].sort((a, b) => {
-      if (a.currentInitiative !== b.currentInitiative) {
-        return a.currentInitiative - b.currentInitiative;
-      }
-      return b.currentRank - a.currentRank;
-    });
-  }
-  return targets;
+  if (!priority) return targets;
+  return [...targets].sort((a, b) => compareByTargetPriority(a, b, priority));
 }
 
 /**
  * Resolve target cards for an effect supporting both single `target` and union `combinedTargets`,
- * with priority sorting and limit cap.
+ * with dodge-aware priority sorting and limit cap.
  */
 export function resolveEffectTargets(
   effect: CardEffect,
@@ -231,7 +312,26 @@ export function resolveEffectTargets(
     return [];
   }
 
-  targets = sortTargetsByPriority(targets, effect.target?.priority);
+  const priority = effect.target?.priority;
+
+  if (effect.action === 'destroy') {
+    targets = [...targets].sort((a, b) => {
+      const aDodges = hasActiveDodge(a);
+      const bDodges = hasActiveDodge(b);
+      if (aDodges !== bDodges) {
+        // Attackers that ignore dodge hit dodging targets first;
+        // regular attackers pick non-dodging targets by rank first.
+        if (effect.ignoreDodge) {
+          return aDodges ? -1 : 1;
+        }
+        return aDodges ? 1 : -1;
+      }
+      return compareByTargetPriority(a, b, priority);
+    });
+  } else {
+    targets = sortTargetsByPriority(targets, priority);
+  }
+
   const limit = effect.target?.limit;
   if (limit !== undefined && targets.length > limit) {
     targets = targets.slice(0, limit);
@@ -251,7 +351,10 @@ export function executeCardTurn(
   chosenReviveCard?: CardDefinition | null, // If Necromancer is reviving a chosen creature (null = skip)
   chosenEvacuateCard?: CardDefinition | null, // If Evacuation is returning a chosen card from battlefield to hand (null = skip)
   chosenSummonCard?: CardDefinition | null, // If Conjurer / Call Reserves is summoning a hidden card (null = skip)
-  options?: { deterministicDodge?: boolean }
+  options?: {
+    deterministicDodge?: boolean;
+    resolvePlayer1Card?: (card: CardDefinition) => CardDefinition;
+  }
 ): StepResolutionResult {
   const newQueue: BattleCard[] = queue.map((c) => ({
     ...c,
@@ -259,6 +362,7 @@ export function executeCardTurn(
     protectedAgainst: [...c.protectedAgainst],
     protectionSources: c.protectionSources ? c.protectionSources.map((s) => ({ ...s })) : [],
     cancelSources: c.cancelSources ? c.cancelSources.map((s) => ({ ...s })) : [],
+    originCardIds: c.originCardIds ? [...c.originCardIds] : undefined,
   }));
 
   const logs: LogEntry[] = [];
@@ -384,7 +488,11 @@ export function executeCardTurn(
       chosenReviveCard,
       chosenEvacuateCard,
       chosenSummonCard,
-      options
+      {
+        ...options,
+        p1Fatigue: player1.fatigueByCardId,
+        p2Fatigue: player2.fatigueByCardId,
+      }
     );
 
     if (battleEndedEarly || stayAtCurrentIndex) {
@@ -428,7 +536,12 @@ function applyEffect(
   chosenReviveCard?: CardDefinition | null,
   chosenEvacuateCard?: CardDefinition | null,
   chosenSummonCard?: CardDefinition | null,
-  options?: { deterministicDodge?: boolean }
+  options?: {
+    deterministicDodge?: boolean;
+    p1Fatigue?: Record<string, number>;
+    p2Fatigue?: Record<string, number>;
+    resolvePlayer1Card?: (card: CardDefinition) => CardDefinition;
+  }
 ) {
   switch (effect.action) {
     case 'cancel_ability': {
@@ -474,8 +587,14 @@ function applyEffect(
           }
         }
         if (!found) {
-          const targetCardDef = queue.find((c) => c.card.id === effect.cancelCardId)?.card;
-          const targetName = targetCardDef ? targetCardDef.name : effect.cancelCardId === 'demon' ? 'Демона' : 'Старого колдуна';
+          const targetCardDef =
+            queue.find((c) => c.card.id === effect.cancelCardId)?.card ??
+            getCardById(effect.cancelCardId);
+          const targetName = targetCardDef
+            ? targetCardDef.name
+            : effect.cancelCardId === 'demon'
+            ? 'Демона'
+            : 'цель';
           logs.push(
             createLogEntry(
               'info',
@@ -572,29 +691,44 @@ function applyEffect(
     }
 
     case 'remove_protection': {
-      // Strips protections applied by specific source card IDs (e.g. Terrible Disease removing Engineer & Scientist shields)
+      // Strips protections applied by specific source card IDs OR by specific threat types (e.g. Old Wizard removing all 'magic' protection including Progressive Science)
       const sourceIdsToStrip = new Set(effect.removeProtectionFromCardIds ?? []);
-      if (effect.target && sourceIdsToStrip.size > 0) {
+      const typesToStrip = new Set(effect.removeProtectionTypes ?? []);
+      if (effect.target && (sourceIdsToStrip.size > 0 || typesToStrip.size > 0)) {
         const targets = queue.filter((c) => matchesFilter(c, effect.target!, source));
         const strippedCards: BattleCard[] = [];
 
         for (const target of targets) {
-          if (!target.protectionSources || target.protectionSources.length === 0) continue;
+          if (!target.protectionSources || target.protectionSources.length === 0) {
+            if (
+              typesToStrip.size > 0 &&
+              target.protectedAgainst.some((t) => typesToStrip.has(t))
+            ) {
+              target.protectedAgainst = target.protectedAgainst.filter(
+                (t) => !typesToStrip.has(t)
+              );
+              strippedCards.push(target);
+            }
+            continue;
+          }
 
-          const hasMatchingSource = target.protectionSources.some((s) => {
-            const resolvedCardId =
-              s.sourceCardId ??
-              queue.find((u) => u.instanceId === s.sourceInstanceId)?.card.id;
-            return resolvedCardId ? sourceIdsToStrip.has(resolvedCardId) : false;
-          });
-
-          if (hasMatchingSource) {
-            target.protectionSources = target.protectionSources.filter((s) => {
+          const matchesEntry = (
+            s: NonNullable<BattleCard['protectionSources']>[number]
+          ) => {
+            if (typesToStrip.size > 0 && typesToStrip.has(s.threat)) return true;
+            if (sourceIdsToStrip.size > 0) {
               const resolvedCardId =
                 s.sourceCardId ??
                 queue.find((u) => u.instanceId === s.sourceInstanceId)?.card.id;
-              return !(resolvedCardId && sourceIdsToStrip.has(resolvedCardId));
-            });
+              return resolvedCardId ? sourceIdsToStrip.has(resolvedCardId) : false;
+            }
+            return false;
+          };
+
+          if (target.protectionSources.some(matchesEntry)) {
+            target.protectionSources = target.protectionSources.filter(
+              (s) => !matchesEntry(s)
+            );
             target.protectedAgainst = Array.from(
               new Set(target.protectionSources.map((s) => s.threat))
             );
@@ -607,7 +741,9 @@ function applyEffect(
           logs.push(
             createLogEntry(
               'cancel',
-              `«${source.card.name}» отменяет защиту Инженера и Учёного с карт: ${names}!`,
+              typesToStrip.has('magic') && sourceIdsToStrip.size === 0
+                ? `«${source.card.name}» снимает всю защиту от магии с карт: ${names}!`
+                : `«${source.card.name}» отменяет защиту Инженера и Учёного с карт: ${names}!`,
               source
             )
           );
@@ -914,6 +1050,7 @@ function applyEffect(
           c.instanceId !== source.instanceId &&
           !c.isDestroyed &&
           !c.isEvacuated &&
+          !c.isPredeployedAlly &&
           (effect.target ? matchesFilter(c, effect.target, source) : true)
       );
 
@@ -1023,6 +1160,9 @@ function applyEffect(
       if (!activeReplacement && (source.card.id === 'seer' || source.card.id === 'artillerist')) {
         activeReplacement = getCardById('artillery');
       }
+      if (activeReplacement && source.owner === 'player1' && options?.resolvePlayer1Card) {
+        activeReplacement = options.resolvePlayer1Card(activeReplacement);
+      }
 
       if (activeReplacement) {
         const hand = source.owner === 'player1' ? p1Hand : p2Hand;
@@ -1043,19 +1183,29 @@ function applyEffect(
         }
 
         // Transform source battle card into the replacement card
+        const ownerFatigue =
+          (source.owner === 'player1' ? options?.p1Fatigue : options?.p2Fatigue) ?? {};
+        const repFatigueLevel =
+          repIdx !== -1 && !activeReplacement.isSingleUse
+            ? ownerFatigue[activeReplacement.id] ?? 0
+            : 0;
+        const repStats = getFatiguedCardStats(activeReplacement, repFatigueLevel);
+
+        source.originCardIds = [...(source.originCardIds ?? []), oldCard.id];
         source.card = activeReplacement;
-        source.currentRank = activeReplacement.rank;
-        source.currentInitiative = activeReplacement.initiative;
+        source.currentRank = repStats.rank;
+        source.currentInitiative = repStats.initiative;
+        source.fatigueLevel = repStats.fatigueLevel;
         source.currentArmor = activeReplacement.armor ?? 0;
-        source.currentDodge = activeReplacement.dodge ?? 0;
+        source.currentDodge = repStats.dodge;
         source.isHypnotized = false;
 
         logs.push(
           createLogEntry(
             'replace',
             oldCard.isSingleUse
-              ? `«${oldCard.name}» подменяет себя на «${activeReplacement.name}» (Инициатива: ${activeReplacement.initiative}, Ранг: ${activeReplacement.rank}) и уходит в сброс!`
-              : `«${oldCard.name}» превращается в «${activeReplacement.name}» (Инициатива: ${activeReplacement.initiative}, Ранг: ${activeReplacement.rank})!`,
+              ? `«${oldCard.name}» подменяет себя на «${activeReplacement.name}» (Инициатива: ${repStats.initiative}, Ранг: ${repStats.rank}) и уходит в сброс!`
+              : `«${oldCard.name}» превращается в «${activeReplacement.name}» (Инициатива: ${repStats.initiative}, Ранг: ${repStats.rank})!`,
             source,
             activeReplacement
           )
@@ -1066,8 +1216,8 @@ function applyEffect(
           newCard: activeReplacement,
         });
 
-        // If swapped-in card requires interactive target selection (Evacuation), let it take its turn immediately next
-        if (activeReplacement.id === 'evacuation') {
+        // If swapped-in card requires interactive target selection (Evacuation / Quantum Constructor), let it take its turn immediately next
+        if (activeReplacement.id === 'evacuation' || activeReplacement.id === 'quantum_constructor') {
           source.hasActed = false;
           setStayAtCurrentIndex(true);
           break;
@@ -1139,6 +1289,9 @@ function applyEffect(
       } else if (availableOptions.length > 0) {
         summonedDef = availableOptions[0];
       }
+      if (summonedDef && source.owner === 'player1' && options?.resolvePlayer1Card) {
+        summonedDef = options.resolvePlayer1Card(summonedDef);
+      }
 
       if (!summonedDef) {
         logs.push(
@@ -1167,11 +1320,19 @@ function applyEffect(
       }
 
       // Place summoned card into the summoner's battlefield slot
+      const ownerFatigue =
+        (source.owner === 'player1' ? options?.p1Fatigue : options?.p2Fatigue) ?? {};
+      const summonFatigueLevel =
+        !summonedDef.isSingleUse ? ownerFatigue[summonedDef.id] ?? 0 : 0;
+      const summonStats = getFatiguedCardStats(summonedDef, summonFatigueLevel);
+
+      source.originCardIds = [...(source.originCardIds ?? []), oldCard.id];
       source.card = summonedDef;
-      source.currentRank = summonedDef.rank;
-      source.currentInitiative = summonedDef.initiative;
+      source.currentRank = summonStats.rank;
+      source.currentInitiative = summonStats.initiative;
+      source.fatigueLevel = summonStats.fatigueLevel;
       source.currentArmor = summonedDef.armor ?? 0;
-      source.currentDodge = summonedDef.dodge ?? 0;
+      source.currentDodge = summonStats.dodge;
       source.protectedAgainst = [];
       source.protectionSources = [];
       source.cancelSources = [];
@@ -1185,8 +1346,8 @@ function applyEffect(
         createLogEntry(
           'replace',
           effect.returnSelfToHand
-            ? `«${oldCard.name}» призывает на поле боя «${summonedDef.name}» (Инициатива: ${summonedDef.initiative}, Ранг: ${summonedDef.rank}) и возвращается в руку!`
-            : `«${oldCard.name}» вызывает на поле боя отряд «${summonedDef.name}» (Инициатива: ${summonedDef.initiative}, Ранг: ${summonedDef.rank}) — отряд вступает в бой!`,
+            ? `«${oldCard.name}» призывает на поле боя «${summonedDef.name}» (Инициатива: ${summonStats.initiative}, Ранг: ${summonStats.rank}) и возвращается в руку!`
+            : `«${oldCard.name}» вызывает на поле боя отряд «${summonedDef.name}» (Инициатива: ${summonStats.initiative}, Ранг: ${summonStats.rank}) — отряд вступает в бой!`,
           source,
           summonedDef
         )
@@ -1347,6 +1508,104 @@ function applyEffect(
       }
       break;
     }
+
+    case 'restore_stats': {
+      // Restores original rank, initiative, and dodge (clearing fatigue and debuffs) for all living allied creatures
+      const targets = effect.target
+        ? queue.filter((c) => matchesFilter(c, effect.target!, source))
+        : queue.filter(
+            (c) =>
+              !c.isDestroyed &&
+              !c.isEvacuated &&
+              c.owner === source.owner &&
+              c.card.type === 'creature'
+          );
+
+      if (targets.length === 0) {
+        logs.push(
+          createLogEntry(
+            'info',
+            `«${source.card.name}»: нет активных союзных существ для восстановления.`,
+            source
+          )
+        );
+      } else {
+        const restoredNames: string[] = [];
+        let anyInitiativeChanged = false;
+        for (const target of targets) {
+          const rawBaseCard = getCardById(target.card.id) ?? target.card;
+          const baseCard =
+            target.owner === 'player1' && options?.resolvePlayer1Card
+              ? options.resolvePlayer1Card(rawBaseCard)
+              : target.owner === 'player1'
+                ? target.card
+                : rawBaseCard;
+          const prevInit = target.currentInitiative;
+          target.currentRank = baseCard.rank;
+          target.currentInitiative = baseCard.initiative;
+          if (!target.isDisabled) {
+            target.currentDodge = Math.max(target.currentDodge, baseCard.dodge ?? 0);
+          }
+          target.fatigueLevel = 0;
+          target.restoredStatsThisBattle = true;
+          if (target.currentInitiative !== prevInit) {
+            anyInitiativeChanged = true;
+          }
+          restoredNames.push(`«${target.card.name}»`);
+        }
+
+        if (anyInitiativeChanged) {
+          const sourceIdx = queue.indexOf(source);
+          if (sourceIdx !== -1 && sourceIdx + 1 < queue.length) {
+            const tail = queue.splice(sourceIdx + 1);
+            tail.sort((a, b) => b.currentInitiative - a.currentInitiative);
+            queue.push(...tail);
+          }
+        }
+
+        logs.push(
+          createLogEntry(
+            'restore_stats',
+            `«${source.card.name}» восстанавливает исходный ранг, инициативу и снимает усталость и штрафы союзникам: ${restoredNames.join(', ')}!`,
+            source,
+            targets[0]
+          )
+        );
+      }
+      break;
+    }
+
+    case 'grant_dodge': {
+      // Grants temporary battle dodge (e.g. +50%) to matching allied creatures
+      const dodgeAmount = Math.min(95, Math.max(1, effect.amount ?? 50));
+      const targets =
+        effect.target || effect.combinedTargets
+          ? resolveEffectTargets(effect, source, queue)
+          : [];
+
+      if (targets.length === 0) {
+        logs.push(
+          createLogEntry(
+            'info',
+            `«${source.card.name}»: на поле нет подходящих неходивших союзных существ без уворота.`,
+            source
+          )
+        );
+      } else {
+        for (const target of targets) {
+          target.currentDodge = Math.min(95, Math.max(target.currentDodge, dodgeAmount));
+          logs.push(
+            createLogEntry(
+              'grant_dodge',
+              `«${source.card.name}» наделяет «${target.card.name}» фазовой маскировкой (${target.currentDodge}% уворота до конца боя)!`,
+              source,
+              target
+            )
+          );
+        }
+      }
+      break;
+    }
   }
 }
 
@@ -1445,13 +1704,17 @@ function getThreatRuName(type: CardType): string {
  */
 export function initializeBattleQueue(
   player1Cards: CardDefinition[],
-  player2Cards: CardDefinition[]
+  player2Cards: CardDefinition[],
+  predeployedPlayer1Cards: CardDefinition[] = [],
+  player1Fatigue: Record<string, number> = {},
+  player2Fatigue: Record<string, number> = {}
 ): BattleCard[] {
   const queue: BattleCard[] = [];
+  const stamp = Date.now();
 
-  player1Cards.forEach((card, index) => {
+  predeployedPlayer1Cards.forEach((card, index) => {
     queue.push({
-      instanceId: `p1-${card.id}-${index}-${Date.now()}`,
+      instanceId: `p1-pre-${card.id}-${index}-${stamp}`,
       slotIndex: index,
       card: { ...card },
       owner: 'player1',
@@ -1468,19 +1731,23 @@ export function initializeBattleQueue(
       cancelSources: [],
       hasActed: false,
       revealed: true,
+      isPredeployedAlly: true,
+      fatigueLevel: 0,
     });
   });
 
-  player2Cards.forEach((card, index) => {
+  const p1Offset = predeployedPlayer1Cards.length;
+  player1Cards.forEach((card, index) => {
+    const stats = getFatiguedCardStats(card, player1Fatigue[card.id] ?? 0);
     queue.push({
-      instanceId: `p2-${card.id}-${index}-${Date.now()}`,
-      slotIndex: index,
+      instanceId: `p1-${card.id}-${index}-${stamp}`,
+      slotIndex: p1Offset + index,
       card: { ...card },
-      owner: 'player2',
-      currentRank: card.rank,
-      currentInitiative: card.initiative,
+      owner: 'player1',
+      currentRank: stats.rank,
+      currentInitiative: stats.initiative,
       currentArmor: card.armor ?? 0,
-      currentDodge: card.dodge ?? 0,
+      currentDodge: stats.dodge,
       isDestroyed: false,
       isDisabled: false,
       isCancelled: false,
@@ -1490,6 +1757,31 @@ export function initializeBattleQueue(
       cancelSources: [],
       hasActed: false,
       revealed: true,
+      fatigueLevel: stats.fatigueLevel,
+    });
+  });
+
+  player2Cards.forEach((card, index) => {
+    const stats = getFatiguedCardStats(card, player2Fatigue[card.id] ?? 0);
+    queue.push({
+      instanceId: `p2-${card.id}-${index}-${stamp}`,
+      slotIndex: index,
+      card: { ...card },
+      owner: 'player2',
+      currentRank: stats.rank,
+      currentInitiative: stats.initiative,
+      currentArmor: card.armor ?? 0,
+      currentDodge: stats.dodge,
+      isDestroyed: false,
+      isDisabled: false,
+      isCancelled: false,
+      isHypnotized: false,
+      protectedAgainst: [],
+      protectionSources: [],
+      cancelSources: [],
+      hasActed: false,
+      revealed: true,
+      fatigueLevel: stats.fatigueLevel,
     });
   });
 
@@ -1503,7 +1795,8 @@ export function initializeBattleQueue(
 }
 
 /**
- * Finalize battle: return surviving cards to hand, send destroyed cards to discard
+ * Finalize battle: return surviving hand cards to hand, send destroyed cards to discard,
+ * and keep surviving pre-deployed battlefield allies on the table (never entering player's hand).
  */
 export function finalizeBattle(
   queue: BattleCard[],
@@ -1518,6 +1811,8 @@ export function finalizeBattle(
   survivors: CardDefinition[];
   destroyed: CardDefinition[];
   singleUseConsumed: CardDefinition[];
+  survivingPredeployed: CardDefinition[];
+  destroyedPredeployed: CardDefinition[];
 } {
   const p1Hand = [...player1.hand];
   const p1Discard = [...player1.discard];
@@ -1526,12 +1821,29 @@ export function finalizeBattle(
   const survivors: CardDefinition[] = [];
   const destroyed: CardDefinition[] = [];
   const singleUseConsumed: CardDefinition[] = [];
+  const survivingPredeployed: CardDefinition[] = [];
+  const destroyedPredeployed: CardDefinition[] = [];
 
   for (const bCard of queue) {
     if (bCard.isEvacuated) {
       // Already evacuated back to hand during battle
       continue;
     }
+
+    if (bCard.isPredeployedAlly) {
+      if (bCard.isDestroyed) {
+        destroyed.push(bCard.card);
+        destroyedPredeployed.push(bCard.card);
+      } else if (bCard.card.isSingleUse && !rewoundEarly) {
+        singleUseConsumed.push(bCard.card);
+      } else {
+        // Pre-deployed allies never enter player's hand; they remain on the table for the next round
+        survivors.push(bCard.card);
+        survivingPredeployed.push(bCard.card);
+      }
+      continue;
+    }
+
     if (bCard.isDestroyed) {
       destroyed.push(bCard.card);
       if (bCard.owner === 'player1') {
@@ -1576,5 +1888,7 @@ export function finalizeBattle(
     survivors,
     destroyed,
     singleUseConsumed,
+    survivingPredeployed,
+    destroyedPredeployed,
   };
 }

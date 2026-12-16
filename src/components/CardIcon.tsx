@@ -581,6 +581,289 @@ export const CardIcon: React.FC<CardIconProps> = ({ name, className = 'w-16 h-16
         </svg>
       );
 
+    case 'exo_squad':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          {/* Stealth tactical exosuit helmet with glowing cyan visor & hex cloak */}
+          <path d="M50 14 L72 26 L78 52 L66 84 L34 84 L22 52 L28 26 Z" opacity="0.88" />
+          <polygon points="32,42 68,42 62,52 38,52" fill="#38bdf8" />
+          <polygon points="54,20 74,30 72,44 58,34" fill="#06b6d4" opacity="0.6" />
+          <line x1="26" y1="64" x2="74" y2="64" stroke="#38bdf8" strokeWidth="3" strokeDasharray="5 4" />
+        </svg>
+      );
+
+    case 'astral_hunter':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          {/* Hooded silhouette & glowing astral bow */}
+          <path d="M36 18 L52 34 L48 74 L24 84 L28 42 Z" />
+          <path d="M56 14 C 84 32, 84 68, 56 86" fill="none" stroke="#c084fc" strokeWidth="5" strokeLinecap="round" />
+          <line x1="56" y1="16" x2="56" y2="84" stroke="#f0abfc" strokeWidth="2" />
+          <line x1="36" y1="50" x2="84" y2="50" stroke="#e879f9" strokeWidth="4" strokeLinecap="round" />
+          <polygon points="88,50 76,43 76,57" fill="#f5d0fe" />
+        </svg>
+      );
+
+    case 'orbital_knight':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <path d="M50 10 L76 24 L80 54 C 78 74, 50 90, 50 90 C 50 90, 22 74, 20 54 L24 24 Z" opacity="0.92" />
+          <polygon points="32,38 68,38 60,49 40,49" fill="#064e3b" />
+          <polygon points="36,41 64,41 59,46 41,46" fill="#34d399" />
+          <line x1="50" y1="54" x2="50" y2="82" stroke="#5ce6b0" strokeWidth="4" strokeLinecap="round" />
+          <line x1="34" y1="64" x2="66" y2="64" stroke="#5ce6b0" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'shuttle_dreadnought':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="50,8 66,34 90,54 84,72 62,64 56,84 44,84 38,64 16,72 10,54 34,34" />
+          <polygon points="50,22 57,42 43,42" fill="#064e3b" />
+          <circle cx="32" cy="76" r="5" fill="#34d399" />
+          <circle cx="68" cy="76" r="5" fill="#34d399" />
+          <rect x="46" y="48" width="8" height="24" rx="2" fill="#5ce6b0" />
+        </svg>
+      );
+
+    case 'cyber_commander':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="50,10 62,24 78,24 72,48 50,88 28,48 22,24 38,24" />
+          <polygon points="34,38 66,38 58,48 42,48" fill="#042f2e" />
+          <circle cx="43" cy="43" r="3" fill="#34d399" />
+          <circle cx="57" cy="43" r="3" fill="#34d399" />
+          <polygon points="50,54 60,64 50,74 40,64" fill="#5ce6b0" />
+        </svg>
+      );
+
+    case 'mechanical_scarab':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <ellipse cx="50" cy="54" rx="22" ry="28" />
+          <circle cx="50" cy="24" r="10" />
+          <path d="M28 40 L12 28 M26 54 L10 54 M28 68 L14 82 M72 40 L88 28 M74 54 L90 54 M72 68 L86 82" stroke={color} strokeWidth="5" strokeLinecap="round" />
+          <line x1="50" y1="32" x2="50" y2="78" stroke="#064e3b" strokeWidth="3" />
+          <circle cx="50" cy="50" r="6" fill="#34d399" />
+        </svg>
+      );
+
+    case 'steel_arachnid':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <circle cx="50" cy="48" r="14" />
+          <circle cx="50" cy="68" r="9" />
+          <path d="M36 42 L14 20 L10 38 M34 50 L10 50 L12 68 M38 58 L18 76 L24 88 M64 42 L86 20 L90 38 M66 50 L90 50 L88 68 M62 58 L82 76 L76 88" fill="none" stroke={color} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="45" cy="46" r="2.5" fill="#34d399" />
+          <circle cx="55" cy="46" r="2.5" fill="#34d399" />
+        </svg>
+      );
+
+    case 'heavy_automaton':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <rect x="26" y="24" width="48" height="36" rx="6" />
+          <rect x="12" y="32" width="12" height="34" rx="3" />
+          <rect x="76" y="32" width="12" height="34" rx="3" />
+          <rect x="30" y="64" width="15" height="24" rx="3" />
+          <rect x="55" y="64" width="15" height="24" rx="3" />
+          <rect x="34" y="34" width="32" height="8" rx="2" fill="#064e3b" />
+          <circle cx="42" cy="38" r="2.5" fill="#34d399" />
+          <circle cx="58" cy="38" r="2.5" fill="#34d399" />
+        </svg>
+      );
+
+    case 'siege_drone':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="50,14 78,42 68,62 32,62 22,42" fill="none" stroke={color} strokeWidth="5" />
+          <circle cx="50" cy="42" r="11" fill="#34d399" />
+          <polygon points="44,62 56,62 50,88" fill="#5ce6b0" />
+          <line x1="20" y1="68" x2="36" y2="54" stroke="#34d399" strokeWidth="4" strokeLinecap="round" />
+          <line x1="80" y1="68" x2="64" y2="54" stroke="#34d399" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'synthetic_infiltrator':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <path d="M50 12 L72 28 L66 72 L50 88 L34 72 L28 28 Z" opacity="0.88" />
+          <path d="M36 42 L64 42" stroke="#064e3b" strokeWidth="7" strokeLinecap="round" />
+          <circle cx="42" cy="42" r="3" fill="#34d399" />
+          <circle cx="58" cy="42" r="3" fill="#34d399" />
+          <path d="M32 62 L50 54 L68 62" fill="none" stroke="#5ce6b0" strokeWidth="3.5" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'plasma_turret':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <rect x="24" y="68" width="52" height="14" rx="4" />
+          <polygon points="32,68 42,40 58,40 68,68" />
+          <rect x="44" y="14" width="12" height="32" rx="3" fill="#34d399" />
+          <circle cx="50" cy="14" r="6" fill="#a7f3d0" />
+          <line x1="28" y1="54" x2="72" y2="54" stroke="#064e3b" strokeWidth="3" />
+        </svg>
+      );
+
+    case 'recovery_core':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <circle cx="50" cy="50" r="34" fill="none" stroke={color} strokeWidth="4" strokeDasharray="12 6" />
+          <circle cx="50" cy="50" r="20" fill="none" stroke="#34d399" strokeWidth="4" />
+          <rect x="46" y="34" width="8" height="32" rx="2" fill="#a7f3d0" />
+          <rect x="34" y="46" width="32" height="8" rx="2" fill="#a7f3d0" />
+        </svg>
+      );
+
+    case 'scanner_hunter':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <circle cx="50" cy="50" r="34" fill="none" stroke={color} strokeWidth="4" />
+          <circle cx="50" cy="50" r="20" fill="none" stroke="#34d399" strokeWidth="2.5" strokeDasharray="6 4" />
+          <line x1="50" y1="10" x2="50" y2="90" stroke="#5ce6b0" strokeWidth="2.5" />
+          <line x1="10" y1="50" x2="90" y2="50" stroke="#5ce6b0" strokeWidth="2.5" />
+          <polygon points="50,36 62,50 50,64 38,50" fill="#34d399" />
+        </svg>
+      );
+
+    case 'neuro_jammer':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="50,16 64,44 36,44" />
+          <rect x="45" y="44" width="10" height="40" rx="2" />
+          <path d="M28 24 C 14 38, 14 58, 28 72" fill="none" stroke="#34d399" strokeWidth="4" strokeLinecap="round" />
+          <path d="M72 24 C 86 38, 86 58, 72 72" fill="none" stroke="#34d399" strokeWidth="4" strokeLinecap="round" />
+          <line x1="22" y1="78" x2="78" y2="22" stroke="#a7f3d0" strokeWidth="3.5" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'phase_scout':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="50,12 76,48 58,86 42,86 24,48" opacity="0.65" />
+          <polygon points="58,18 82,50 64,82 52,82 40,50" fill="none" stroke="#5ce6b0" strokeWidth="3.5" />
+          <circle cx="50" cy="44" r="7" fill="#a7f3d0" />
+        </svg>
+      );
+
+    case 'drop_beacon':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="50,14 68,46 58,46 58,86 42,86 42,46 32,46" transform="rotate(180 50 50)" />
+          <circle cx="50" cy="24" r="7" fill="#a7f3d0" />
+          <path d="M26 24 C 16 32, 16 44, 26 52 M74 24 C 84 32, 84 44, 74 52" fill="none" stroke="#34d399" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'magnetic_anomaly':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <path d="M28 24 V54 C 28 72, 72 72, 72 54 V24" fill="none" stroke={color} strokeWidth="10" strokeLinecap="round" />
+          <rect x="21" y="18" width="14" height="10" rx="2" fill="#a7f3d0" />
+          <rect x="65" y="18" width="14" height="10" rx="2" fill="#a7f3d0" />
+          <circle cx="50" cy="42" r="8" fill="#34d399" />
+          <circle cx="50" cy="42" r="16" fill="none" stroke="#5ce6b0" strokeWidth="2.5" strokeDasharray="4 4" />
+        </svg>
+      );
+
+    case 'orbital_laser':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <rect x="43" y="10" width="14" height="66" rx="3" fill="#34d399" />
+          <rect x="47" y="10" width="6" height="66" fill="#ecfdf5" />
+          <ellipse cx="50" cy="80" rx="30" ry="9" fill="none" stroke="#5ce6b0" strokeWidth="4" />
+          <ellipse cx="50" cy="80" rx="16" ry="5" fill="#a7f3d0" />
+        </svg>
+      );
+
+    case 'gravity_pulse':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <circle cx="50" cy="50" r="12" fill="#a7f3d0" />
+          <circle cx="50" cy="50" r="24" fill="none" stroke="#34d399" strokeWidth="4" />
+          <circle cx="50" cy="50" r="37" fill="none" stroke={color} strokeWidth="3.5" strokeDasharray="9 5" />
+          <polygon points="50,8 44,20 56,20" fill="#5ce6b0" />
+          <polygon points="50,92 44,80 56,80" fill="#5ce6b0" />
+        </svg>
+      );
+
+    case 'emp_storm':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <circle cx="50" cy="50" r="36" fill="none" stroke={color} strokeWidth="3.5" strokeDasharray="10 6" />
+          <circle cx="50" cy="50" r="24" fill="none" stroke="#34d399" strokeWidth="3" strokeDasharray="6 5" />
+          <path d="M50 25 L68 34 V51 C68 64 59 73 50 77 C41 73 32 64 32 51 V34 Z" fill="none" stroke="#ecfdf5" strokeWidth="3.5" />
+          <circle cx="50" cy="50" r="7" fill="#34d399" />
+        </svg>
+      );
+
+    case 'spatial_shift':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="50,12 82,50 50,88 18,50" fill="none" stroke={color} strokeWidth="4.5" />
+          <path d="M36 42 H64 L56 34 M64 58 H36 L44 66" fill="none" stroke="#a7f3d0" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+
+    case 'quantum_constructor':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="50,12 84,31 84,69 50,88 16,69 16,31" fill="none" stroke={color} strokeWidth="4.5" />
+          <polygon points="50,26 70,38 70,62 50,74 30,62 30,38" fill="none" stroke="#34d399" strokeWidth="3.5" />
+          <circle cx="50" cy="50" r="9" fill="#a7f3d0" />
+        </svg>
+      );
+
+    case 'cascade_breach':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="24,18 76,18 62,42 38,42" fill="#34d399" />
+          <polygon points="34,46 66,46 56,66 44,66" fill="#5ce6b0" />
+          <polygon points="42,70 58,70 50,90" fill="#ecfdf5" />
+        </svg>
+      );
+
+    case 'giant_hunter':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="50,10 60,40 88,50 60,60 50,90 40,60 12,50 40,40" fill="none" stroke={color} strokeWidth="4.5" />
+          <circle cx="50" cy="50" r="12" fill="#34d399" />
+          <line x1="22" y1="22" x2="78" y2="78" stroke="#a7f3d0" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'combat_drones':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="50,18 66,34 50,50 34,34" />
+          <polygon points="28,54 44,70 28,86 12,70" />
+          <polygon points="72,54 88,70 72,86 56,70" />
+          <circle cx="50" cy="34" r="4" fill="#34d399" />
+          <circle cx="28" cy="70" r="4" fill="#34d399" />
+          <circle cx="72" cy="70" r="4" fill="#34d399" />
+        </svg>
+      );
+
+    case 'sapper_drone':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <path d="M50 18 L76 32 L72 64 L50 86 L28 64 L24 32 Z" fill="none" stroke={color} strokeWidth="5" />
+          <polygon points="36,36 64,64" stroke="#34d399" strokeWidth="6" strokeLinecap="round" />
+          <polygon points="64,36 36,64" stroke="#34d399" strokeWidth="6" strokeLinecap="round" />
+          <circle cx="50" cy="50" r="8" fill="#a7f3d0" />
+        </svg>
+      );
+
+    case 'stealth_probe':
+      return (
+        <svg viewBox="0 0 100 100" className={className} fill={color}>
+          <polygon points="50,12 74,56 50,46 26,56" />
+          <ellipse cx="50" cy="64" rx="22" ry="10" fill="none" stroke="#34d399" strokeWidth="3.5" strokeDasharray="6 4" />
+          <circle cx="50" cy="36" r="5" fill="#a7f3d0" />
+        </svg>
+      );
+
     default:
       return (
         <svg viewBox="0 0 100 100" className={className} fill={color}>

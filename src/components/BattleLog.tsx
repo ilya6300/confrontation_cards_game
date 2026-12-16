@@ -19,7 +19,6 @@ import {
   BrainCircuit,
   TimerReset,
 } from 'lucide-react';
-import { GameButton } from './GameButton';
 
 interface BattleLogProps {
   logs: LogEntry[];
@@ -145,6 +144,20 @@ export const BattleLog: React.FC<BattleLogProps> = ({
           bgClass: '',
           indent: true,
         };
+      case 'restore_stats':
+        return {
+          icon: <RefreshCw className="w-3.5 h-3.5 text-[#5ce6b0] shrink-0 mt-0.5" />,
+          textClass: 'text-[#d4fae9]',
+          bgClass: 'bg-[#0e261d]/55',
+          indent: true,
+        };
+      case 'grant_dodge':
+        return {
+          icon: <Wind className="w-3.5 h-3.5 text-[#5ce6b0] shrink-0 mt-0.5" />,
+          textClass: 'text-[#d4fae9]',
+          bgClass: 'bg-[#0e261d]/55',
+          indent: true,
+        };
       case 'cancel':
       case 'fail':
         return {
@@ -174,39 +187,39 @@ export const BattleLog: React.FC<BattleLogProps> = ({
     <div
       className={`relative w-full rounded-[6px] steel-plate overflow-hidden flex flex-col ${className}`}
     >
-      <CornerRivets inset="sm" />
+      <CornerRivets inset="sm" tone="rift" />
 
       {/* Header Plate */}
-      <div className="px-4 py-2.5 bg-gradient-to-b from-[#232931] via-[#181c22] to-[#12161b] border-b border-[#343c46] flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3 sm:px-4 py-2 bg-gradient-to-b from-[#1f2d3b] via-[#151f29] to-[#0f161e] border-b border-[#34485c] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <ScrollText className="w-4 h-4 text-[#d4c3ad] shrink-0" />
-          <span className="font-display text-xs sm:text-[13px] font-semibold tracking-[0.08em] text-[#efe5d7] uppercase truncate">
+          <ScrollText className="w-4 h-4 text-[#85d3ed] shrink-0" />
+          <span className="font-display text-xs sm:text-[13px] font-bold tracking-[0.06em] text-[#eef5fb] uppercase truncate">
             {title}
           </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <LedCounter value={logs.length} size="xs" minDigits={2} />
           {onClose && (
-            <GameButton
-              variant="secondary"
-              size="xs"
+            <button
+              type="button"
               onClick={onClose}
-              title="Закрыть журнал"
+              aria-label="Закрыть"
+              className="w-8 h-8 rounded-[4px] bg-[#141e29] hover:bg-[#1e2d3d] border border-[#34495e] hover:border-[#78cce8] flex items-center justify-center text-[#d2e2f0] hover:text-white transition-colors cursor-pointer shrink-0 active:scale-95"
             >
-              <X className="w-3.5 h-3.5" />
-            </GameButton>
+              <X className="w-4 h-4" />
+            </button>
           )}
         </div>
       </div>
 
-      {/* Unified Tactical Terminal Feed (zero nested box clutter) */}
+      {/* Unified Tactical Terminal Feed */}
       <div
         ref={containerRef}
-        className={`bg-[#0a0d11]/95 steel-scrollbar px-3 py-2.5 overflow-y-auto flex-1 font-sans text-xs scroll-smooth ${maxHeight}`}
+        className={`bg-[#080c12]/95 steel-scrollbar px-3 py-2.5 overflow-y-auto flex-1 font-sans text-xs scroll-smooth ${maxHeight}`}
       >
         {logs.length === 0 ? (
-          <div className="text-center py-8 text-[#8793a0] text-xs">
-            Ожидание начала боя. Выберите карты для противостояния.
+          <div className="text-center py-8 text-[#90a6ba] text-xs">
+            Журнал боя пуст
           </div>
         ) : (
           <div className="divide-y divide-white/[0.05]">

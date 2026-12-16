@@ -4,15 +4,26 @@ import { getCardById } from '../data/cards';
 import { CardView } from './CardView';
 import { GameButton } from './GameButton';
 import { LedCounter } from './TacticalChrome';
-import { Skull, Eye, ArrowUpDown } from 'lucide-react';
-import { RESISTANCE_CARD_BACK, DARK_SIDE_CARD_BACK } from '../data/cardBacks';
+import { Skull, Eye, ArrowUpDown, Flame, Lock } from 'lucide-react';
+import { getCardBackBySide } from '../data/cardBacks';
+import { getCardBackSkinById } from '../data/cosmetics';
+import { applyCardUpgradeToDefinition, useEconomy } from '../utils/economy';
 import { sound } from '../utils/sound';
+import { getFatiguedCardStats } from '../engine/effectProcessor';
+import { useGameSettings } from '../utils/settings';
 
 interface HandZoneProps {
   cards: CardDefinition[];
   selectedCardIds: string[];
   isSelectable: boolean;
   onToggleSelect?: (card: CardDefinition) => void;
+  onDragToBattlefield?: (card: CardDefinition) => void;
+  battlefieldDropRef?: React.RefObject<HTMLDivElement | null>;
+  onDragOverBattlefieldChange?: (
+    isOver: boolean,
+    draggingCard: CardDefinition | null
+  ) => void;
+  canStageMore?: boolean;
   onInspectCard: (card: CardDefinition) => void;
   playerName: string;
   playerSide: CardSide;
@@ -21,8 +32,15 @@ interface HandZoneProps {
   onOpenDiscard: () => void;
   isBot?: boolean;
   isOpponent?: boolean;
+  hideIdentity?: boolean;
   isCompactBattle?: boolean;
   hideSelectedFromFan?: boolean;
+  fatigueByCardId?: Record<string, number>;
+  recommendedCardIds?: string[];
+  lockedOutCardIds?: string[];
+  isPetBounce?: boolean;
+  isPetBurned?: boolean;
+  isPetImpactShake?: boolean;
 }
 
 type HandSortMode = 'default' | 'initiative' | 'rank';
@@ -39,6 +57,10 @@ export const HandZone: React.FC<HandZoneProps> = ({
   selectedCardIds,
   isSelectable,
   onToggleSelect,
+  onDragToBattlefield,
+  battlefieldDropRef,
+  onDragOverBattlefieldChange,
+  canStageMore = true,
   onInspectCard,
   playerName,
   playerSide,
@@ -47,13 +69,55 @@ export const HandZone: React.FC<HandZoneProps> = ({
   onOpenDiscard,
   isBot = false,
   isOpponent = false,
+  hideIdentity = false,
   isCompactBattle = false,
   hideSelectedFromFan = false,
+  fatigueByCardId = {},
+  recommendedCardIds = [],
+  lockedOutCardIds = [],
+  isPetBounce = false,
+  isPetBurned = false,
+  isPetImpactShake = false,
 }) => {
+  const { showStatHints } = useGameSettings();
+  const economy = useEconomy();
   const [inspectedCardId, setInspectedCardId] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<CardType | 'all'>('all');
   const [sortMode, setSortMode] = useState<HandSortMode>('default');
+  const [dragState, setDragState] = useState<{
+    card: CardDefinition;
+    x: number;
+    y: number;
+    isOverDropZone: boolean;
+    isTouch: boolean;
+  } | null>(null);
   const fanContainerRef = useRef<HTMLDivElement>(null);
+  const didDragRef = useRef<boolean>(false);
+  const didDragResetTimerRef = useRef<number | null>(null);
+  const dragSessionRef = useRef<{
+    card: CardDefinition;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    active: boolean;
+    isTouch: boolean;
+  } | null>(null);
+  const latestPropsRef = useRef({
+    onDragToBattlefield,
+    battlefieldDropRef,
+    onDragOverBattlefieldChange,
+    canStageMore,
+    selectedCardIds,
+    onToggleSelect,
+  });
+  latestPropsRef.current = {
+    onDragToBattlefield,
+    battlefieldDropRef,
+    onDragOverBattlefieldChange,
+    canStageMore,
+    selectedCardIds,
+    onToggleSelect,
+  };
   const [containerWidth, setContainerWidth] = useState<number>(960);
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>({
     width: typeof window !== 'undefined' ? window.innerWidth : 1024,
@@ -100,17 +164,144 @@ export const HandZone: React.FC<HandZoneProps> = ({
   }, [typeFilter, availableTypes]);
 
   const isResistance = playerSide === 'resistance';
+  const isCyberAliens = playerSide === 'cyber_aliens';
+  const isIdentityHidden = isOpponent && hideIdentity;
   const viewportWidth = viewportSize.width;
   const viewportHeight = viewportSize.height;
 
+  // Cancel active drag cleanly if player becomes unselectable (phase change / turn end)
+  useEffect(() => {
+    if (!isSelectable || isOpponent) {
+      dragSessionRef.current = null;
+      setDragState(null);
+      latestPropsRef.current.onDragOverBattlefieldChange?.(false, null);
+    }
+  }, [isSelectable, isOpponent]);
+
+  useEffect(() => {
+    return () => {
+      if (didDragResetTimerRef.current !== null) {
+        window.clearTimeout(didDragResetTimerRef.current);
+      }
+      latestPropsRef.current.onDragOverBattlefieldChange?.(false, null);
+    };
+  }, []);
+
+  const isPointInsideDropZone = (clientX: number, clientY: number): boolean => {
+    const dropEl = latestPropsRef.current.battlefieldDropRef?.current;
+    if (!dropEl) return false;
+    const rect = dropEl.getBoundingClientRect();
+    const pad = 20;
+    return (
+      clientX >= rect.left - pad &&
+      clientX <= rect.right + pad &&
+      clientY >= rect.top - pad &&
+      clientY <= rect.bottom + pad
+    );
+  };
+
+  useEffect(() => {
+    if (!isSelectable || isOpponent) return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const session = dragSessionRef.current;
+      if (!session || e.pointerId !== session.pointerId) return;
+
+      const dx = e.clientX - session.startX;
+      const dy = e.clientY - session.startY;
+      if (!session.active) {
+        if (Math.hypot(dx, dy) < 12) return;
+        session.active = true;
+        didDragRef.current = true;
+        setInspectedCardId(null);
+      }
+
+      const isOver = isPointInsideDropZone(e.clientX, e.clientY);
+      latestPropsRef.current.onDragOverBattlefieldChange?.(isOver, session.card);
+      setDragState({
+        card: session.card,
+        x: e.clientX,
+        y: e.clientY,
+        isOverDropZone: isOver,
+        isTouch: session.isTouch,
+      });
+    };
+
+    const finishDrag = (e: PointerEvent, isCancel: boolean) => {
+      const session = dragSessionRef.current;
+      if (!session || e.pointerId !== session.pointerId) return;
+      dragSessionRef.current = null;
+
+      if (session.active) {
+        const isOver = !isCancel && isPointInsideDropZone(e.clientX, e.clientY);
+        const {
+          onDragToBattlefield: dropHandler,
+          onToggleSelect: toggleHandler,
+          canStageMore: stageAllowed,
+          selectedCardIds: currentSelected,
+        } = latestPropsRef.current;
+
+        if (isOver && !currentSelected.includes(session.card.id)) {
+          if (stageAllowed) {
+            (dropHandler ?? toggleHandler)?.(session.card);
+          } else {
+            sound.playUiClick();
+          }
+        }
+
+        didDragRef.current = true;
+        if (didDragResetTimerRef.current !== null) {
+          window.clearTimeout(didDragResetTimerRef.current);
+        }
+        didDragResetTimerRef.current = window.setTimeout(() => {
+          didDragRef.current = false;
+        }, 80);
+      }
+
+      latestPropsRef.current.onDragOverBattlefieldChange?.(false, null);
+      setDragState(null);
+    };
+
+    const handlePointerUp = (e: PointerEvent) => finishDrag(e, false);
+    const handlePointerCancel = (e: PointerEvent) => finishDrag(e, true);
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  }, [isSelectable, isOpponent]);
+
+  const handleCardPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    card: CardDefinition
+  ) => {
+    if (isOpponent || !isSelectable) return;
+    if (lockedOutCardIds.includes(card.id)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    didDragRef.current = false;
+    dragSessionRef.current = {
+      card,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      isTouch: e.pointerType !== 'mouse',
+    };
+  };
+
   const handleCardClick = (card: CardDefinition) => {
     if (isOpponent) return;
-    setInspectedCardId(null);
-    if (isSelectable && onToggleSelect) {
-      onToggleSelect(card);
-    } else {
-      onInspectCard(card);
+    if (didDragRef.current) {
+      didDragRef.current = false;
+      return;
     }
+    setInspectedCardId(null);
+    onInspectCard(card);
   };
 
   const handleCardContextMenu = (e: React.MouseEvent, card: CardDefinition) => {
@@ -161,11 +352,16 @@ export const HandZone: React.FC<HandZoneProps> = ({
     return Math.round(h * CARD_RATIO);
   };
 
+  const effectiveCards = useMemo(() => {
+    if (isOpponent) return cards;
+    return cards.map((c) => applyCardUpgradeToDefinition(c, economy));
+  }, [cards, isOpponent, economy]);
+
   const fanCards = useMemo(() => {
     const base =
       !isOpponent && hideSelectedFromFan
-        ? cards.filter((c) => !selectedCardIds.includes(c.id))
-        : cards;
+        ? effectiveCards.filter((c) => !selectedCardIds.includes(c.id))
+        : effectiveCards;
 
     if (isOpponent) return base;
 
@@ -173,17 +369,31 @@ export const HandZone: React.FC<HandZoneProps> = ({
       typeFilter === 'all' ? base : base.filter((c) => c.type === typeFilter);
 
     if (sortMode === 'initiative') {
-      return [...filtered].sort((a, b) =>
-        b.initiative !== a.initiative ? b.initiative - a.initiative : b.rank - a.rank
-      );
+      return [...filtered].sort((a, b) => {
+        const sa = getFatiguedCardStats(a, fatigueByCardId[a.id] ?? 0);
+        const sb = getFatiguedCardStats(b, fatigueByCardId[b.id] ?? 0);
+        return sb.initiative !== sa.initiative
+          ? sb.initiative - sa.initiative
+          : sb.rank - sa.rank;
+      });
     }
     if (sortMode === 'rank') {
-      return [...filtered].sort((a, b) =>
-        b.rank !== a.rank ? b.rank - a.rank : b.initiative - a.initiative
-      );
+      return [...filtered].sort((a, b) => {
+        const sa = getFatiguedCardStats(a, fatigueByCardId[a.id] ?? 0);
+        const sb = getFatiguedCardStats(b, fatigueByCardId[b.id] ?? 0);
+        return sb.rank !== sa.rank ? sb.rank - sa.rank : sb.initiative - sa.initiative;
+      });
     }
     return filtered;
-  }, [cards, selectedCardIds, isOpponent, hideSelectedFromFan, typeFilter, sortMode]);
+  }, [
+    effectiveCards,
+    selectedCardIds,
+    isOpponent,
+    hideSelectedFromFan,
+    typeFilter,
+    sortMode,
+    fatigueByCardId,
+  ]);
 
   const cardWidth = getCardWidth();
   const total = fanCards.length;
@@ -239,7 +449,7 @@ export const HandZone: React.FC<HandZoneProps> = ({
   };
 
   const inspectedCard = inspectedCardId
-    ? cards.find((c) => c.id === inspectedCardId)
+    ? effectiveCards.find((c) => c.id === inspectedCardId)
     : undefined;
 
   const lastDiscardedCard =
@@ -248,8 +458,12 @@ export const HandZone: React.FC<HandZoneProps> = ({
     ? getCardById(lastDiscardedCard.id)?.image ?? lastDiscardedCard.image
     : undefined;
 
-  const topFactionHairline = isResistance
+  const topFactionHairline = isIdentityHidden
+    ? 'bg-gradient-to-r from-transparent via-[#94a3b8]/65 to-transparent'
+    : isResistance
     ? 'bg-gradient-to-r from-transparent via-[#67c2de]/70 to-transparent'
+    : isCyberAliens
+    ? 'bg-gradient-to-r from-transparent via-[#5ce6b0]/70 to-transparent'
     : 'bg-gradient-to-r from-transparent via-[#df5a47]/70 to-transparent';
 
   const cycleSort = () => {
@@ -287,7 +501,12 @@ export const HandZone: React.FC<HandZoneProps> = ({
 
   // OPPONENT COMPACT TOP HAND (classic CCG peeking card backs, exact 811/1142 aspect)
   if (isOpponent) {
-    const backImg = isResistance ? RESISTANCE_CARD_BACK : DARK_SIDE_CARD_BACK;
+    const equippedBackSkin = !isIdentityHidden
+      ? getCardBackSkinById(economy.equippedCardBacksBySide[playerSide])
+      : undefined;
+    const backImg = isIdentityHidden
+      ? getCardBackBySide(playerSide, true)
+      : equippedBackSkin?.image ?? getCardBackBySide(playerSide, false);
     return (
       <div className="w-full shrink-0 flex flex-col items-center overflow-visible">
         <div className="relative w-full steel-bar rounded-[4px] flex items-center justify-between gap-2 px-3 py-1.5 landscape-sm:py-0.5 landscape-sm:px-2 text-xs overflow-hidden">
@@ -296,16 +515,16 @@ export const HandZone: React.FC<HandZoneProps> = ({
             className={`pointer-events-none absolute inset-x-0 top-0 h-[1.5px] ${topFactionHairline}`}
           />
           <div className="flex items-center gap-2 min-w-0">
-            <span className="font-display font-semibold uppercase tracking-[0.06em] text-[#f0e7da] truncate landscape-sm:text-[11px]">
+            <span className="font-display font-semibold uppercase tracking-[0.06em] text-[#eef5fb] truncate landscape-sm:text-[11px]">
               {playerName}
             </span>
             {isBot && (
-              <span className="text-[11px] font-led text-[#99a5b3] shrink-0">· ИИ</span>
+              <span className="text-[11px] font-led text-[#90a6ba] shrink-0">· ИИ</span>
             )}
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="flex items-center gap-1.5 text-[#c5cfd9]">
+            <div className="flex items-center gap-1.5 text-[#c3d5e3]">
               <span className="hidden sm:inline text-xs font-medium">В руке</span>
               <LedCounter value={cards.length} size="xs" minDigits={2} />
             </div>
@@ -325,9 +544,12 @@ export const HandZone: React.FC<HandZoneProps> = ({
           <div className="flex items-start justify-center -mt-3 sm:-mt-5 landscape-sm:-mt-2.5">
             {cards.map((card, idx) => {
               const marginLeftPx = getStepMarginPx(idx);
+              const hopSeed =
+                (card.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) + idx) % 4;
               return (
                 <div
                   key={card.id}
+                  data-pet-enemy-hand="true"
                   style={{
                     zIndex: idx + 1,
                     marginLeft: idx === 0 ? 0 : `${marginLeftPx}px`,
@@ -338,21 +560,56 @@ export const HandZone: React.FC<HandZoneProps> = ({
                     isCompactBattle
                       ? 'opponent-back-peek-compact'
                       : 'opponent-back-peek'
-                  } h-[var(--back-h)] w-[calc(var(--back-h)*811/1142)] rounded-[7px] shadow-[0_8px_18px_rgba(0,0,0,0.85)] overflow-hidden shrink-0`}
+                  } h-[var(--back-h)] w-[calc(var(--back-h)*811/1142)] shrink-0`}
                 >
-                  <img
-                    src={backImg}
-                    alt="Карта противника"
-                    referrerPolicy="no-referrer"
-                    className="absolute inset-0 w-full h-full object-cover block pointer-events-none select-none"
-                    draggable={false}
-                  />
-                  <span
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 rounded-[7px] ring-1 ring-inset ${
-                      isResistance ? 'ring-[#7dcbe0]/35' : 'ring-[#b8464c]/40'
-                    }`}
-                  />
+                  <div
+                    className={`relative w-full h-full rounded-[7px] shadow-[0_8px_18px_rgba(0,0,0,0.85)] overflow-hidden ${
+                      isPetBounce ? `animate-pet-card-hop-down-${hopSeed}` : ''
+                    } ${isPetImpactShake ? 'animate-card-hit' : ''}`}
+                  >
+                    <img
+                      src={backImg}
+                      alt="Карта противника"
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 w-full h-full object-cover block pointer-events-none select-none"
+                      draggable={false}
+                    />
+                    {isPetBurned && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 rounded-[7px] z-10 overflow-hidden"
+                      >
+                        <div
+                          className="absolute inset-0"
+                          style={{
+                            background:
+                              'radial-gradient(ellipse at 50% 50%, rgba(251,146,60,0.12) 25%, rgba(24,9,4,0.72) 72%, rgba(6,3,2,0.92) 100%)',
+                            boxShadow: 'inset 0 0 14px rgba(249,115,22,0.8)',
+                          }}
+                        />
+                        <div
+                          className="animate-pet-burn-ember absolute inset-0"
+                          style={{
+                            background:
+                              'radial-gradient(circle at 30% 85%, rgba(251,146,60,0.5) 0%, transparent 45%), radial-gradient(circle at 75% 80%, rgba(239,68,68,0.48) 0%, transparent 45%)',
+                            mixBlendMode: 'screen',
+                          }}
+                        />
+                      </div>
+                    )}
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute inset-0 rounded-[7px] ring-1 ring-inset ${
+                        isIdentityHidden
+                          ? 'ring-[#94a3b8]/35'
+                          : isResistance
+                          ? 'ring-[#7dcbe0]/35'
+                          : isCyberAliens
+                          ? 'ring-[#5ce6b0]/40'
+                          : 'ring-[#b8464c]/40'
+                      }`}
+                    />
+                  </div>
                 </div>
               );
             })}
@@ -368,47 +625,107 @@ export const HandZone: React.FC<HandZoneProps> = ({
   return (
     <div className="w-full shrink-0 relative overflow-visible flex flex-col">
       {/* Slim Non-Shifting Card Quick-View Strip docked right above hand status bar */}
-      {inspectedCard && (
-        <div className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-50 max-w-[94vw] sm:max-w-2xl px-3 py-1 rounded-[4px] bg-[#10151c]/95 border border-[#3d4a59] shadow-[0_8px_24px_rgba(0,0,0,0.9)] flex items-center gap-2 text-xs text-[#e3d9ca] whitespace-nowrap overflow-hidden">
-          <Eye className="w-3.5 h-3.5 text-[#7ccce6] shrink-0" />
-          <span className="font-display font-semibold uppercase tracking-[0.05em] text-[#f5ede0] shrink-0">
-            {inspectedCard.name}
-          </span>
-          <span className="font-led text-[11px] text-[#ff665c] font-bold shrink-0 tabular-nums">
-            Р:{inspectedCard.rank} · ⚡{inspectedCard.initiative}
-          </span>
-          <span className="text-[#bcc6d1] truncate hidden sm:inline">
-            {inspectedCard.description}
-          </span>
-          {isSelectable && (
-            <span className="hidden md:inline text-[11px] text-[#7ccce6] shrink-0">
-              · ЛКМ: в бой · ПКМ: осмотр
+      {inspectedCard && (() => {
+        const inspectedFatigue = fatigueByCardId[inspectedCard.id] ?? 0;
+        const inspectedStats = getFatiguedCardStats(inspectedCard, inspectedFatigue);
+        return (
+          <div className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 z-50 max-w-[94vw] sm:max-w-xl px-2.5 py-1 rounded-[4px] bg-[#0d141d]/95 border border-[#384e63] shadow-[0_8px_24px_rgba(0,0,0,0.9)] flex items-center gap-2 text-xs text-[#d5e3ef] whitespace-nowrap overflow-hidden">
+            <Eye className="w-3.5 h-3.5 text-[#85d3ed] shrink-0" />
+            <span className="font-display font-semibold uppercase tracking-[0.05em] text-[#eef5fb] truncate">
+              {inspectedCard.name}
             </span>
-          )}
+            {showStatHints && (
+              <>
+                <span className="font-led text-[11px] text-[#ff665c] font-bold shrink-0 tabular-nums">
+                  Р:{inspectedStats.rank} · ⚡{inspectedStats.initiative}
+                  {(inspectedCard.dodge ?? 0) > 0 ? ` · ${inspectedStats.dodge}%` : ''}
+                </span>
+                {inspectedStats.fatigueLevel > 0 && (
+                  <span className="inline-flex items-center gap-0.5 text-[#fde68a] font-led text-[10px] font-bold shrink-0">
+                    <Flame className="w-2.5 h-2.5 text-[#fbbf24]" />
+                    ×{inspectedStats.fatigueLevel}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Compact Mobile Hand Filter Strip (1 row, zero scroll, only when >4 cards) */}
+      {showToolbarFilters && (
+        <div className="md:hidden grid grid-flow-col auto-cols-fr gap-1 mb-1 bg-[#090e14]/92 border border-[#2a3a4a] rounded-[4px] p-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              sound.playUiClick();
+              setTypeFilter('all');
+            }}
+            className={`px-1.5 py-1 rounded-[3px] text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap truncate ${
+              typeFilter === 'all'
+                ? isResistance
+                  ? 'bg-[#1a3946] text-[#eef9fc]'
+                  : isCyberAliens
+                  ? 'bg-[#11382c] text-[#e6fcf3]'
+                  : 'bg-[#3b181d] text-[#fcebe8]'
+                : 'text-[#90a6ba]'
+            }`}
+          >
+            Все
+          </button>
+          {availableTypes.map((typeKey) => (
+            <button
+              key={`mob-${typeKey}`}
+              type="button"
+              onClick={() => {
+                sound.playUiClick();
+                setTypeFilter(typeKey);
+              }}
+              className={`px-1.5 py-1 rounded-[3px] text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap truncate ${
+                typeFilter === typeKey
+                  ? isResistance
+                    ? 'bg-[#1a3946] text-[#eef9fc]'
+                    : isCyberAliens
+                    ? 'bg-[#11382c] text-[#e6fcf3]'
+                    : 'bg-[#3b181d] text-[#fcebe8]'
+                  : 'text-[#90a6ba]'
+              }`}
+            >
+              {FILTER_LABELS[typeKey]}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={cycleSort}
+            className="px-1.5 py-1 rounded-[3px] text-[10px] font-medium text-[#c3d5e3] bg-[#0e1620] transition-colors cursor-pointer flex items-center justify-center gap-0.5 whitespace-nowrap truncate"
+          >
+            <ArrowUpDown className="w-2.5 h-2.5 text-[#85d3ed] shrink-0" />
+            <span className="truncate">{sortLabel}</span>
+          </button>
         </div>
       )}
 
-      {/* Slim Brushed Steel Player Status Bar + Optional Hand Filters */}
-      <div className="relative steel-bar rounded-[4px] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-1.5 landscape-sm:py-0.5 landscape-sm:px-2 text-xs shrink-0 overflow-hidden">
+      {/* Slim Brushed Steel Player Status Bar + Desktop Hand Filters */}
+      <div className="relative steel-bar rounded-[4px] flex items-center justify-between gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 landscape-sm:py-0.5 landscape-sm:px-2 text-xs shrink-0 overflow-hidden">
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute inset-x-0 top-0 h-[1.5px] ${topFactionHairline}`}
         />
 
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="font-display font-semibold uppercase tracking-[0.06em] text-[#f0e7da] truncate landscape-sm:text-[11px]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-display font-semibold uppercase tracking-[0.06em] text-[#eef5fb] truncate landscape-sm:text-[11px]">
             {playerName}
           </span>
           {hideSelectedFromFan && selectedCardIds.length > 0 && (
-            <span className="text-xs landscape-sm:text-[11px] text-[#8fd9ef] font-medium whitespace-nowrap">
-              · В слотах: {selectedCardIds.length}
+            <span className="font-led text-[11px] text-[#8fd9ef] font-bold whitespace-nowrap tabular-nums">
+              · {selectedCardIds.length}
             </span>
           )}
         </div>
 
-        {/* Interactive Hand Filter & Sort Controls (during selection phase with >4 cards) */}
+        {/* Interactive Hand Filter & Sort Controls (Desktop) */}
         {showToolbarFilters && (
-          <div className="hidden md:flex items-center gap-1 bg-[#0b0e13]/90 border border-[#2a333d] rounded-[4px] p-0.5 shrink-0">
+          <div className="hidden md:flex items-center gap-1 bg-[#090e14]/92 border border-[#2a3a4a] rounded-[4px] p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -419,8 +736,10 @@ export const HandZone: React.FC<HandZoneProps> = ({
                 typeFilter === 'all'
                   ? isResistance
                     ? 'bg-[#1a3946] text-[#eef9fc]'
+                    : isCyberAliens
+                    ? 'bg-[#11382c] text-[#e6fcf3]'
                     : 'bg-[#3b181d] text-[#fcebe8]'
-                  : 'text-[#9aa6b3] hover:text-[#e6edf5]'
+                  : 'text-[#90a6ba] hover:text-[#eef5fb]'
               }`}
             >
               Все
@@ -437,29 +756,31 @@ export const HandZone: React.FC<HandZoneProps> = ({
                   typeFilter === typeKey
                     ? isResistance
                       ? 'bg-[#1a3946] text-[#eef9fc]'
+                      : isCyberAliens
+                      ? 'bg-[#11382c] text-[#e6fcf3]'
                       : 'bg-[#3b181d] text-[#fcebe8]'
-                    : 'text-[#9aa6b3] hover:text-[#e6edf5]'
+                    : 'text-[#90a6ba] hover:text-[#eef5fb]'
                 }`}
               >
                 {FILTER_LABELS[typeKey]}
               </button>
             ))}
-            <span aria-hidden="true" className="w-px h-3.5 bg-[#2f3944] mx-0.5" />
+            <span aria-hidden="true" className="w-px h-3.5 bg-[#2d4052] mx-0.5" />
             <button
               type="button"
               onClick={cycleSort}
-              title="Переключить сортировку карт в руке"
-              className="px-2 py-0.5 rounded-[3px] text-[11px] font-medium text-[#c5d0dc] hover:text-white hover:bg-[#1b222c] transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap"
+              title="Сортировка"
+              className="px-2 py-0.5 rounded-[3px] text-[11px] font-medium text-[#c3d5e3] hover:text-white hover:bg-[#16222e] transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap"
             >
-              <ArrowUpDown className="w-3 h-3 text-[#7ccce6]" />
+              <ArrowUpDown className="w-3 h-3 text-[#85d3ed]" />
               <span>{sortLabel}</span>
             </button>
           </div>
         )}
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <div className="flex items-center gap-1.5 text-[#c5cfd9]">
-            <span className="hidden sm:inline text-xs font-medium">В руке</span>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 text-[#c3d5e3]">
+            <span className="hidden sm:inline text-xs font-medium">Рука</span>
             <LedCounter value={cards.length} size="xs" minDigits={2} />
           </div>
           {renderLossesButton()}
@@ -472,26 +793,24 @@ export const HandZone: React.FC<HandZoneProps> = ({
         className={`w-full overflow-visible px-1 ${
           isCompactBattle
             ? 'pt-1.5 pb-1 landscape-sm:pt-0.5 landscape-sm:pb-0.5'
-            : 'pt-3.5 pb-2.5 sm:pt-4 sm:pb-3.5 landscape-sm:pt-1.5 landscape-sm:pb-0.5'
+            : 'pt-3 pb-2 sm:pt-4 sm:pb-3 landscape-sm:pt-1.5 landscape-sm:pb-0.5'
         }`}
       >
         {fanCards.length === 0 && hideSelectedFromFan && selectedCardIds.length > 0 && typeFilter === 'all' ? (
           <div className="h-[88px] sm:h-[112px] landscape-sm:h-[64px] flex items-center justify-center">
             <span className="px-3.5 py-1.5 rounded-[4px] steel-recessed text-xs font-medium text-[#a9c2cf]">
-              Все доступные карты выставлены к бою
+              Все карты выставлены
             </span>
           </div>
         ) : fanCards.length === 0 ? (
           <div className="h-[88px] sm:h-[112px] landscape-sm:h-[64px] flex items-center justify-center gap-2">
-            <span className="text-xs text-[#9aa6b3]">
-              В выбранной категории нет оставшихся карт
-            </span>
+            <span className="text-xs text-[#9aa6b3]">Нет карт</span>
             <button
               type="button"
               onClick={() => setTypeFilter('all')}
               className="text-xs font-medium text-[#7ccce6] hover:underline cursor-pointer"
             >
-              Показать все
+              Все
             </button>
           </div>
         ) : (
@@ -499,6 +818,7 @@ export const HandZone: React.FC<HandZoneProps> = ({
             {fanCards.map((card, idx) => {
               const isSelected = selectedCardIds.includes(card.id);
               const isInspected = inspectedCardId === card.id;
+              const isBeingDragged = dragState?.card.id === card.id;
               const marginLeftPx = getStepMarginPx(idx);
               const isHighlighted = isInspected || isSelected;
 
@@ -512,9 +832,15 @@ export const HandZone: React.FC<HandZoneProps> = ({
                     marginLeft: idx === 0 ? 0 : `${marginLeftPx}px`,
                     transform: getFanTransform(idx, isHighlighted),
                     transformOrigin: 'bottom center',
+                    touchAction: isSelectable ? 'none' : undefined,
                   }}
-                  className="relative transition-transform duration-200 ease-out shrink-0"
+                  className={`relative transition-transform duration-200 ease-out shrink-0 ${
+                    isBeingDragged ? 'opacity-25 scale-95' : ''
+                  }`}
+                  onPointerDown={(e) => handleCardPointerDown(e, card)}
+                  onDragStart={(e) => e.preventDefault()}
                   onMouseEnter={() => {
+                    if (dragState) return;
                     if (inspectedCardId !== card.id) {
                       sound.playCardHover();
                     }
@@ -526,25 +852,127 @@ export const HandZone: React.FC<HandZoneProps> = ({
                     }
                   }}
                 >
-                  <CardView
-                    card={card}
-                    size={isCompactBattle ? 'hand_compact' : 'hand'}
-                    isFaceDown={false}
-                    isRevealed={true}
-                    isSelected={isSelected}
-                    isInspected={isInspected}
-                    onClick={() => handleCardClick(card)}
-                    onContextMenu={(e) => handleCardContextMenu(e, card)}
-                    onQuickInspect={
-                      isSelectable ? () => onInspectCard(card) : undefined
-                    }
-                  />
+                  {(() => {
+                    const cardFatigue = fatigueByCardId[card.id] ?? 0;
+                    const cardStats = getFatiguedCardStats(card, cardFatigue);
+                    const isRecommended =
+                      !isOpponent && recommendedCardIds.includes(card.id);
+                    const isLockedOut =
+                      !isOpponent && lockedOutCardIds.includes(card.id);
+                    return (
+                      <div
+                        className={`relative rounded-[8px] transition-all ${
+                          isRecommended
+                            ? isResistance
+                              ? 'ring-2 ring-[#7fdcf5] shadow-[0_0_20px_rgba(103,194,222,0.75)]'
+                              : isCyberAliens
+                              ? 'ring-2 ring-[#5ce6b0] shadow-[0_0_20px_rgba(52,211,153,0.75)]'
+                              : 'ring-2 ring-[#f4847a] shadow-[0_0_20px_rgba(232,96,84,0.75)]'
+                            : isLockedOut
+                            ? 'opacity-45 grayscale-[35%]'
+                            : ''
+                        }`}
+                      >
+                        <CardView
+                          card={card}
+                          size={isCompactBattle ? 'hand_compact' : 'hand'}
+                          isFaceDown={false}
+                          isRevealed={true}
+                          isSelected={isSelected}
+                          isInspected={isInspected && !dragState}
+                          currentRank={cardStats.rank}
+                          currentInitiative={cardStats.initiative}
+                          currentDodge={(card.dodge ?? 0) > 0 ? cardStats.dodge : undefined}
+                          fatigueLevel={cardStats.fatigueLevel}
+                          isPetBounce={isPetBounce}
+                          onClick={() => handleCardClick(card)}
+                          onContextMenu={(e) => handleCardContextMenu(e, card)}
+                        />
+                        {isLockedOut && (
+                          <div
+                            title="В этом учебном бою выберите карты рекомендованной связки"
+                            className="pointer-events-none absolute top-1.5 right-1.5 z-30 w-5 h-5 rounded-[3px] bg-[#0c1016]/90 border border-[#5a6674]/80 text-[#c9d3de] flex items-center justify-center shadow"
+                          >
+                            <Lock className="w-3 h-3" />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
           </div>
         )}
       </div>
+
+      {/* Floating Drag Ghost Following Finger / Pointer */}
+      {dragState && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 pointer-events-none z-[85]"
+        >
+          <div
+            style={{
+              left: `${dragState.x}px`,
+              top: `${dragState.y}px`,
+              transform: dragState.isTouch
+                ? 'translate(-50%, -82%) scale(1.06)'
+                : 'translate(-50%, -55%) scale(1.06)',
+            }}
+            className="fixed flex flex-col items-center gap-1.5 will-change-transform"
+          >
+            {(() => {
+              const ghostFatigue = fatigueByCardId[dragState.card.id] ?? 0;
+              const ghostStats = getFatiguedCardStats(dragState.card, ghostFatigue);
+              return (
+                <CardView
+                  card={dragState.card}
+                  size="battle"
+                  isFaceDown={false}
+                  isRevealed={true}
+                  currentRank={ghostStats.rank}
+                  currentInitiative={ghostStats.initiative}
+                  currentDodge={
+                    (dragState.card.dodge ?? 0) > 0 ? ghostStats.dodge : undefined
+                  }
+                  fatigueLevel={ghostStats.fatigueLevel}
+                  className={
+                    dragState.isOverDropZone
+                      ? !canStageMore
+                        ? 'drop-shadow-[0_0_24px_rgba(235,95,85,0.85)]'
+                        : isResistance
+                        ? 'drop-shadow-[0_0_26px_rgba(103,194,222,0.88)]'
+                        : isCyberAliens
+                        ? 'drop-shadow-[0_0_26px_rgba(52,211,153,0.88)]'
+                        : 'drop-shadow-[0_0_26px_rgba(229,77,56,0.88)]'
+                      : 'drop-shadow-[0_18px_36px_rgba(0,0,0,0.92)]'
+                  }
+                />
+              );
+            })()}
+            <span
+              className={`px-2.5 py-0.5 rounded-[4px] border text-[11px] font-display font-semibold uppercase tracking-[0.07em] shadow-lg whitespace-nowrap ${
+                dragState.isOverDropZone
+                  ? !canStageMore
+                    ? 'bg-[#2c1114]/95 border-[#df5a4c] text-[#ffd7d2]'
+                    : isResistance
+                    ? 'bg-[#0e2733]/95 border-[#67c2de] text-[#e6f9ff]'
+                    : isCyberAliens
+                    ? 'bg-[#0c2d22]/95 border-[#34d399] text-[#e6fcf3]'
+                    : 'bg-[#2c1215]/95 border-[#e55a4a] text-[#ffebe8]'
+                  : 'bg-[#10151c]/92 border-[#3c4856] text-[#cfd9e3]'
+              }`}
+            >
+              {dragState.isOverDropZone
+                ? canStageMore
+                  ? 'В бой'
+                  : 'Мест нет'
+                : 'На поле'}
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
