@@ -7,11 +7,13 @@ import { CardArtSyncOverlay, getCardFrameStyle } from './CardArtSyncOverlay';
 import { CardVisualFxOverlay } from './CardVisualFxOverlay';
 import { CardSkinCarousel } from './CardSkinCarousel';
 import { useGameSettings } from '../utils/settings';
+import { getCardBackBySide } from '../data/cardBacks';
 import {
   CARD_STYLE_TIERS,
   CardLevel,
   CardStyleTier,
   cardLevelToStyleTier,
+  getCardBackSkinById,
   getCardSkinById,
 } from '../data/cosmetics';
 import {
@@ -65,6 +67,10 @@ export interface CardInspectModalState {
   battleStatus?: InspectBattleStatus;
   showRuleDetails?: boolean;
   trainingLockNote?: string;
+  overrideTier?: CardStyleTier;
+  overrideSkinId?: string;
+  isFaceDown?: boolean;
+  overrideBackSkinId?: string;
 }
 
 export interface CardInspectDeckAction {
@@ -81,6 +87,7 @@ interface CardInspectModalProps {
   selectedCount?: number;
   maxSelectable?: number;
   deckAction?: CardInspectDeckAction;
+  zIndexClassName?: string;
   onConfirmSelect?: () => void;
   onClose: () => void;
 }
@@ -103,6 +110,7 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
   selectedCount = 0,
   maxSelectable = 3,
   deckAction,
+  zIndexClassName = 'z-[60]',
   onConfirmSelect,
   onClose,
 }) => {
@@ -150,9 +158,19 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
     : isCardUnlocked(economy, canonicalCard.id);
   const unlockSourceLabel = getUnlockSourceLabel(canonicalCard.id);
   const styleState = getCardStyleState(economy, canonicalCard.id);
-  const effectiveTier: CardStyleTier = isEnemyInspect ? 0 : styleState.tier;
+  const effectiveTier: CardStyleTier =
+    inspectState.overrideTier !== undefined
+      ? inspectState.overrideTier
+      : isEnemyInspect
+      ? 0
+      : styleState.tier;
   const isHandSelect = mode === 'hand_select';
   const isSkinWardrobeMode = !isEnemyInspect && !isHandSelect && Boolean(showRuleDetails);
+  const isFaceDownInspect = Boolean(inspectState.isFaceDown);
+  const backImage =
+    (inspectState.overrideBackSkinId
+      ? getCardBackSkinById(inspectState.overrideBackSkinId)?.image
+      : undefined) ?? getCardBackBySide(canonicalCard.side);
 
   const previewSkin = getCardSkinById(
     canonicalCard.id,
@@ -160,7 +178,7 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
       ? 'base'
       : isSkinWardrobeMode
       ? focusedSkinId
-      : styleState.equippedSkinId,
+      : inspectState.overrideSkinId ?? styleState.equippedSkinId,
     canonicalCard.side
   );
   const useAltArt = Boolean(previewSkin.usesBlankAltFrame);
@@ -238,7 +256,7 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
         aria-modal="true"
         aria-label={card.name}
         onClick={onClose}
-        className="fixed inset-0 z-[60] bg-[#04070c]/92 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden"
+        className={`fixed inset-0 ${zIndexClassName} bg-[#04070c]/92 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 overflow-hidden`}
       >
         <div
           onClick={(e) => e.stopPropagation()}
@@ -476,9 +494,9 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={card.name}
+      aria-label={isFaceDownInspect ? ownerLabel ?? 'Рубашка карты' : card.name}
       onClick={onClose}
-      className="fixed inset-0 z-[60] bg-[#04070c]/92 backdrop-blur-md flex flex-col items-center justify-center p-2.5 sm:p-5 overflow-hidden"
+      className={`fixed inset-0 ${zIndexClassName} bg-[#04070c]/92 backdrop-blur-md flex flex-col items-center justify-center p-2.5 sm:p-5 overflow-hidden`}
     >
       {/* Top-right Unified Square Close Button */}
       <button
@@ -616,38 +634,54 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
           }`}
         >
           <div
-            style={getCardFrameStyle(canonicalCard.id, useAltArt)}
+            style={
+              isFaceDownInspect
+                ? undefined
+                : getCardFrameStyle(canonicalCard.id, useAltArt)
+            }
             className="card-art-container relative shrink-0"
           >
-            <img
-              src={frontImage}
-              alt={canonicalCard.name}
-              referrerPolicy="no-referrer"
-              draggable={false}
-              className={`w-full h-full object-fill block select-none pointer-events-none rounded-[7.5%/5.3%] ${
-                isHandSelect && isSelected
-                  ? 'drop-shadow-[0_0_26px_rgba(92,199,212,0.75)]'
-                  : 'drop-shadow-[0_24px_50px_rgba(0,0,0,0.95)]'
-              }`}
-            />
-            <CardArtSyncOverlay
-              card={canonicalCard}
-              muted={Boolean(battleStatus?.isDestroyed || battleStatus?.isEvacuated)}
-              useAltArt={useAltArt}
-              styleTier={effectiveTier}
-              displayInitiative={liveDisplayInitiative}
-              currentArmor={liveArmor}
-              currentDodge={liveDodge}
-              fatigueLevel={liveFatigue}
-              hideTacticalBadges={Boolean(
-                battleStatus?.isDestroyed || battleStatus?.isEvacuated
-              )}
-              showSecondaryBadges={showStatHints}
-            />
-            <CardVisualFxOverlay
-              side={canonicalCard.side}
-              tier={effectiveTier}
-            />
+            {isFaceDownInspect ? (
+              <img
+                src={backImage}
+                alt={ownerLabel ?? 'Рубашка карты'}
+                referrerPolicy="no-referrer"
+                draggable={false}
+                className="w-full h-full object-cover block select-none pointer-events-none rounded-[7.5%/5.3%] drop-shadow-[0_24px_50px_rgba(0,0,0,0.95)]"
+              />
+            ) : (
+              <>
+                <img
+                  src={frontImage}
+                  alt={canonicalCard.name}
+                  referrerPolicy="no-referrer"
+                  draggable={false}
+                  className={`w-full h-full object-fill block select-none pointer-events-none rounded-[7.5%/5.3%] ${
+                    isHandSelect && isSelected
+                      ? 'drop-shadow-[0_0_26px_rgba(92,199,212,0.75)]'
+                      : 'drop-shadow-[0_24px_50px_rgba(0,0,0,0.95)]'
+                  }`}
+                />
+                <CardArtSyncOverlay
+                  card={canonicalCard}
+                  muted={Boolean(battleStatus?.isDestroyed || battleStatus?.isEvacuated)}
+                  useAltArt={useAltArt}
+                  styleTier={effectiveTier}
+                  displayInitiative={liveDisplayInitiative}
+                  currentArmor={liveArmor}
+                  currentDodge={liveDodge}
+                  fatigueLevel={liveFatigue}
+                  hideTacticalBadges={Boolean(
+                    battleStatus?.isDestroyed || battleStatus?.isEvacuated
+                  )}
+                  showSecondaryBadges={showStatHints}
+                />
+                <CardVisualFxOverlay
+                  side={canonicalCard.side}
+                  tier={effectiveTier}
+                />
+              </>
+            )}
             {isHandSelect && isSelected && (
               <div className="absolute -top-2.5 -left-2.5 z-10 btn-chamfer-sm bg-gradient-to-b from-[#2f7d87] to-[#17424a] text-[#effbfc] font-bold w-8 h-8 flex items-center justify-center text-sm shadow-xl border border-[#8ad8e3]">
                 ✓

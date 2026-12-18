@@ -18,6 +18,7 @@ interface CardSkinCarouselProps {
   card: CardDefinition;
   focusedSkinId: string;
   onSelectSkin: (skinId: string) => void;
+  onInspectSkin?: (skinId: string) => void;
   compact?: boolean;
   hideSkinTitle?: boolean;
   fillHeight?: boolean;
@@ -28,6 +29,7 @@ export const CardSkinCarousel: React.FC<CardSkinCarouselProps> = ({
   card,
   focusedSkinId,
   onSelectSkin,
+  onInspectSkin,
   compact = false,
   hideSkinTitle = false,
   fillHeight = false,
@@ -237,6 +239,9 @@ export const CardSkinCarousel: React.FC<CardSkinCarouselProps> = ({
                 if (!pos.isFront) {
                   sound.playUiClick();
                   onSelectSkin(skin.id);
+                } else if (onInspectSkin) {
+                  sound.playSelect();
+                  onInspectSkin(skin.id);
                 }
               }}
               style={{

@@ -60,7 +60,7 @@ export const STARTER_RESISTANCE_CARD_IDS: string[] = [
 ];
 
 /**
- * Starter Dark Side cards (14 base cards; remaining 9 unlock in Dark Side Campaign 1 or Chests).
+ * Exact 15 starter Dark Side cards available from the very beginning (remaining 8 unlock in Dark Side Campaign 1 or Chests).
  */
 export const STARTER_DARK_CARD_IDS: string[] = [
   'parasite',
@@ -77,6 +77,7 @@ export const STARTER_DARK_CARD_IDS: string[] = [
   'ball_lightning',
   'zombie',
   'stone_golem',
+  'abnormal_lightning',
 ];
 
 /**
@@ -98,7 +99,6 @@ export const CAMPAIGN_CARD_UNLOCKS: Record<
   },
   dark_side: {
     2: 'gargoyle',
-    5: 'abnormal_lightning',
     7: 'old_wizard',
     10: 'hypnosis',
     12: 'plague',

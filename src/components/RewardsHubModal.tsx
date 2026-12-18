@@ -15,6 +15,7 @@ import {
 } from '../utils/economy';
 import { claimStreakOnServer, getAuthToken } from '../utils/apiClient';
 import { CardView } from './CardView';
+import { CardInspectModal, CardInspectModalState } from './CardInspectModal';
 import { AmethystIcon, CreditHoloIcon } from './CurrencyIcons';
 import { GameButton } from './GameButton';
 import { CornerRivets } from './TacticalChrome';
@@ -24,10 +25,13 @@ import {
   Calendar,
   Check,
   Clock,
+  Crown,
   Gift,
+  Layers,
   ScrollText,
   Trophy,
   X,
+  ZoomIn,
 } from 'lucide-react';
 
 export type RewardsTabId = 'quests' | 'streak' | 'milestones';
@@ -54,11 +58,14 @@ export const RewardsHubModal: React.FC<RewardsHubModalProps> = ({
     amethysts: number;
     cards: ChestCardDrop[];
   } | null>(null);
+  const [inspectedCard, setInspectedCard] =
+    useState<CardInspectModalState | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setActiveTab(initialTab);
     setStreakDrops(null);
+    setInspectedCard(null);
   }, [isOpen, initialTab]);
 
   useEffect(() => {
@@ -70,11 +77,14 @@ export const RewardsHubModal: React.FC<RewardsHubModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (inspectedCard) return;
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, inspectedCard, onClose]);
 
   const sortedQuests = useMemo(() => {
     return [...economy.dailyQuests].sort((a, b) => {
@@ -430,28 +440,76 @@ export const RewardsHubModal: React.FC<RewardsHubModalProps> = ({
               </>
             )}
 
-            {/* TAB 2: 7-DAY LOGIN STREAK */}
+            {/* TAB 2: 7-DAY LOGIN STREAK CALENDAR */}
             {activeTab === 'streak' && (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-                  <span className="text-[11px] sm:text-xs text-[#a8bed1]">
-                    Ежедневный вход приносит возрастающие награды. На 7-й день — Элитный груз.
-                  </span>
-                  {streakReady && (
-                    <GameButton
-                      variant="emerald"
-                      size="xs"
-                      withOrnaments
-                      onClick={handleClaimStreak}
+              <div className="space-y-3">
+                {/* Calendar Header Strip */}
+                <div className="p-2.5 sm:px-4 sm:py-3 rounded-[6px] bg-gradient-to-b from-[#13202c] to-[#0c141d] border border-[#2c4054] flex flex-wrap items-center justify-between gap-2.5 shadow-[inset_0_1px_0_rgba(180,225,250,0.08)]">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-[5px] bg-[#102636] border border-[#3e6d8c] flex items-center justify-center text-[#7fd0ea] shrink-0">
+                      <Calendar className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-display text-xs sm:text-sm font-bold uppercase tracking-[0.06em] text-[#eef5fb]">
+                        Календарь снабжения · Цикл 7 дней
+                      </div>
+                      <div className="text-[11px] text-[#9ab2c7] leading-snug">
+                        Заходите каждый день, чтобы открыть Элитный груз на 7-й день
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0 ml-auto">
+                    {/* 7-day pip indicator */}
+                    <div
+                      aria-label={`Прогресс серии: ${economy.loginStreakDay} из 7`}
+                      className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-[4px] bg-[#080e15] border border-[#223242]"
                     >
-                      <Gift className="w-3.5 h-3.5" />
-                      <span>Забрать День {nextStreakDay}</span>
-                    </GameButton>
-                  )}
+                      {LOGIN_STREAK_REWARDS.map((d) => {
+                        const done =
+                          (!streakReady && d.day <= economy.loginStreakDay) ||
+                          (streakReady && d.day < nextStreakDay);
+                        const active = streakReady && d.day === nextStreakDay;
+                        return (
+                          <span
+                            key={`pip-${d.day}`}
+                            className={`w-5 h-5 rounded-[3px] font-led text-[10px] font-bold flex items-center justify-center border transition-all ${
+                              done
+                                ? 'bg-[#103328] border-[#34d399]/80 text-[#6ee7b7]'
+                                : active
+                                ? 'bg-[#123d38] border-[#5cf2de] text-[#eefcf9] shadow-[0_0_8px_rgba(92,242,222,0.5)]'
+                                : d.isElite
+                                ? 'bg-[#261d0e] border-[#a87c32]/70 text-[#f4c27a]'
+                                : 'bg-[#0e161f] border-[#253545] text-[#6d8499]'
+                            }`}
+                          >
+                            {done ? '✓' : d.day}
+                          </span>
+                        );
+                      })}
+                    </div>
+
+                    {streakReady ? (
+                      <GameButton
+                        variant="emerald"
+                        size="xs"
+                        withOrnaments
+                        onClick={handleClaimStreak}
+                      >
+                        <Gift className="w-3.5 h-3.5" />
+                        <span>Забрать День {nextStreakDay}</span>
+                      </GameButton>
+                    ) : (
+                      <div className="px-2.5 py-1.5 rounded-[4px] bg-[#0a1615] border border-[#264b43] flex items-center gap-1.5 text-[11px] font-display font-semibold uppercase tracking-[0.05em] text-[#6ee7b7]">
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Сегодня получено</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {streakDrops && (
-                  <div className="p-2.5 rounded-[5px] bg-[#0c1d18] border border-[#34d399]/80 space-y-2 text-center">
+                  <div className="p-2.5 sm:p-3 rounded-[5px] bg-[#0c1d18] border border-[#34d399]/80 space-y-2 text-center shadow-[0_0_18px_rgba(52,211,153,0.18)]">
                     <div className="flex flex-wrap items-center justify-center gap-3 text-xs font-led text-[#a7f3d0] tabular-nums">
                       <span className="font-display font-bold uppercase text-sm">
                         Награда Дня {streakDrops.day} получена!
@@ -475,20 +533,34 @@ export const RewardsHubModal: React.FC<RewardsHubModalProps> = ({
                         {streakDrops.cards.map((drop, i) => {
                           const card = getCardById(drop.cardId);
                           if (!card) return null;
+                          const dropTier = cardLevelToStyleTier(drop.newLevel);
                           return (
-                            <div
+                            <button
                               key={`${drop.cardId}-${i}`}
-                              className="w-[96px] p-1 rounded-[4px] bg-[#091218] border border-[#2d4053] flex flex-col items-center gap-1"
+                              type="button"
+                              onClick={() => {
+                                sound.playSelect();
+                                setInspectedCard({
+                                  card,
+                                  mode: 'inspect',
+                                  overrideTier: dropTier,
+                                });
+                              }}
+                              title="Нажмите, чтобы посмотреть карту крупным планом"
+                              className="group relative w-[96px] p-1 rounded-[4px] bg-[#091218] hover:bg-[#11202b] border border-[#2d4053] hover:border-[#7fd0ea] flex flex-col items-center gap-1 cursor-pointer transition-colors"
                             >
+                              <span className="pointer-events-none absolute top-1.5 right-1.5 z-20 w-5 h-5 rounded-[3px] bg-[#080f18]/85 border border-[#5bbbe0]/70 flex items-center justify-center text-[#9de6fc] opacity-75 group-hover:opacity-100">
+                                <ZoomIn className="w-3 h-3" />
+                              </span>
                               <CardView
                                 card={card}
                                 size="sm"
-                                overrideTier={cardLevelToStyleTier(drop.newLevel)}
+                                overrideTier={dropTier}
                               />
                               <div className="w-full font-display text-[10px] font-semibold text-[#eef5fb] truncate">
                                 {card.name}
                               </div>
-                            </div>
+                            </button>
                           );
                         })}
                       </div>
@@ -496,7 +568,8 @@ export const RewardsHubModal: React.FC<RewardsHubModalProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                {/* Tactical 4-Col Calendar Grid (Row 1: Days 1-4, Row 2: Days 5-6 + Wide Day 7 Finale) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
                   {LOGIN_STREAK_REWARDS.map((def) => {
                     const claimedTodayOrBefore =
                       !streakReady && def.day <= economy.loginStreakDay;
@@ -506,67 +579,205 @@ export const RewardsHubModal: React.FC<RewardsHubModalProps> = ({
                       claimedTodayOrBefore || alreadyClaimedBeforeToday;
                     const isCurrentClaimable =
                       streakReady && def.day === nextStreakDay;
+                    const isTomorrow = streakReady
+                      ? def.day === nextStreakDay + 1
+                      : economy.loginStreakDay < 7 &&
+                        def.day === economy.loginStreakDay + 1;
+                    const dayNum = String(def.day).padStart(2, '0');
 
                     return (
                       <div
                         key={def.day}
-                        className={`relative p-2.5 landscape-sm:p-2 rounded-[5px] border flex flex-col justify-between gap-1.5 text-center ${
+                        className={`relative rounded-[6px] border flex flex-col overflow-hidden transition-all ${
+                          def.isElite ? 'col-span-2' : 'col-span-1'
+                        } ${
                           isCurrentClaimable
-                            ? 'bg-gradient-to-b from-[#0d2e29] to-[#081a18] border-[#4de2cf] shadow-[0_0_16px_rgba(77,226,207,0.28)]'
+                            ? 'bg-gradient-to-b from-[#0d2e29] via-[#09201d] to-[#061413] border-[#4de2cf] shadow-[0_0_20px_rgba(77,226,207,0.3),inset_0_1px_0_rgba(140,255,235,0.22)]'
                             : isClaimed
-                            ? 'bg-[#0a1016] border-[#253545] opacity-75'
+                            ? 'bg-[#091016] border-[#213339]'
                             : def.isElite
-                            ? 'bg-gradient-to-b from-[#291f10] to-[#131720] border-[#d6a34c]/80'
-                            : 'bg-gradient-to-b from-[#131d27] to-[#0c131a] border-[#2a3b4c]'
+                            ? 'bg-gradient-to-b from-[#2b1f0d] via-[#1a150e] to-[#0f131b] border-[#d6a34c]/85 shadow-[0_0_18px_rgba(214,163,76,0.16)]'
+                            : isTomorrow
+                            ? 'bg-gradient-to-b from-[#152432] via-[#101a24] to-[#0b1219] border-[#3c5a75]'
+                            : 'bg-gradient-to-b from-[#121c26] via-[#0e151e] to-[#090f15] border-[#273849]'
                         }`}
                       >
-                        <div className="font-led text-[10px] uppercase tracking-wider text-[#9cb4c8]">
-                          День {def.day}
-                        </div>
-                        <div className="font-display text-xs font-bold text-[#eef5fb] leading-tight">
-                          {def.title}
-                        </div>
-                        <div className="space-y-1 text-[11px] font-led tabular-nums">
-                          {def.credits > 0 && (
-                            <div className="inline-flex items-center justify-center gap-1 text-[#9de6fc] w-full">
-                              <CreditHoloIcon className="w-3.5 h-2.5" />+
-                              {def.credits}
-                            </div>
-                          )}
-                          {def.amethysts > 0 && (
-                            <div className="inline-flex items-center justify-center gap-1 text-[#e9d5ff] w-full">
-                              <AmethystIcon className="w-3 h-3" />+
-                              {def.amethysts}
-                            </div>
-                          )}
-                          {def.cardsCount > 0 && (
-                            <div className="text-[#f4c27a] font-semibold">
-                              +{def.cardsCount}{' '}
-                              {def.cardsCount === 1 ? 'карта' : 'карты'}
-                            </div>
-                          )}
+                        {/* Calendar Tear-Off Header Bar with Mounting Grommets */}
+                        <div
+                          className={`shrink-0 px-2.5 py-1.5 border-b flex items-center justify-between gap-1.5 ${
+                            isCurrentClaimable
+                              ? 'bg-[#12423c] border-[#3cd4be]/60'
+                              : isClaimed
+                              ? 'bg-[#0e1c20] border-[#20383a]'
+                              : def.isElite
+                              ? 'bg-[#3b2910] border-[#c49039]/55'
+                              : isTomorrow
+                              ? 'bg-[#192c3e] border-[#36536e]'
+                              : 'bg-[#16222f] border-[#27394a]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              aria-hidden="true"
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                isCurrentClaimable
+                                  ? 'bg-[#7efce9] shadow-[0_0_6px_#7efce9]'
+                                  : def.isElite
+                                  ? 'bg-[#fbbf24]'
+                                  : isClaimed
+                                  ? 'bg-[#34d399]/70'
+                                  : 'bg-[#46617a]'
+                              }`}
+                            />
+                            <span
+                              className={`font-led text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] ${
+                                isCurrentClaimable
+                                  ? 'text-[#aefcf0]'
+                                  : isClaimed
+                                  ? 'text-[#6ee7b7]/80'
+                                  : def.isElite
+                                  ? 'text-[#fde68a]'
+                                  : 'text-[#b7cde0]'
+                              }`}
+                            >
+                              День {dayNum}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            {isClaimed ? (
+                              <span className="w-4 h-4 rounded-full bg-[#10382a] border border-[#34d399]/75 flex items-center justify-center text-[#6ee7b7]">
+                                <Check className="w-2.5 h-2.5" />
+                              </span>
+                            ) : isCurrentClaimable ? (
+                              <span className="px-1.5 py-0.5 rounded-[2px] bg-[#092420] border border-[#5cf2de]/70 font-led text-[9px] font-bold uppercase tracking-wider text-[#7efce9]">
+                                Сегодня
+                              </span>
+                            ) : def.isElite ? (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-[#241807] border border-[#eab308]/60 font-led text-[9px] font-bold uppercase tracking-wider text-[#fde047]">
+                                <Crown className="w-2.5 h-2.5" />
+                                <span>Финал</span>
+                              </span>
+                            ) : isTomorrow ? (
+                              <span className="px-1.5 py-0.5 rounded-[2px] bg-[#0c1a26] border border-[#426b8c] font-led text-[9px] uppercase tracking-wider text-[#8bd0f0]">
+                                Завтра
+                              </span>
+                            ) : (
+                              <span
+                                aria-hidden="true"
+                                className="w-1.5 h-1.5 rounded-full bg-[#364d63]"
+                              />
+                            )}
+                          </div>
                         </div>
 
-                        <div className="pt-0.5">
-                          {isClaimed ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-display uppercase text-[#6ee7b7]">
-                              <Check className="w-3 h-3" />
-                              <span>Взято</span>
-                            </span>
-                          ) : isCurrentClaimable ? (
-                            <GameButton
-                              variant="emerald"
-                              size="xs"
-                              fullWidth
-                              onClick={handleClaimStreak}
+                        {/* Calendar Page Body */}
+                        <div
+                          className={`flex-1 p-2.5 sm:p-3 flex ${
+                            def.isElite
+                              ? 'flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5'
+                              : 'flex-col justify-between gap-2 text-center'
+                          }`}
+                        >
+                          <div
+                            className={`flex items-center gap-2.5 ${
+                              def.isElite
+                                ? 'flex-col sm:flex-row text-center sm:text-left'
+                                : 'flex-col text-center'
+                            }`}
+                          >
+                            {/* Big Calendar Date Numeral Badge */}
+                            <div
+                              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-[5px] border flex flex-col items-center justify-center shrink-0 ${
+                                isCurrentClaimable
+                                  ? 'bg-[#103833] border-[#4de2cf]/80 text-[#eefcf9]'
+                                  : isClaimed
+                                  ? 'bg-[#0b1817] border-[#26473d] text-[#6ee7b7]/80'
+                                  : def.isElite
+                                  ? 'bg-[#33220a] border-[#e0a843]/80 text-[#fde68a]'
+                                  : 'bg-[#0c141d] border-[#283a4d] text-[#cde0f0]'
+                              }`}
                             >
-                              <span>Взять</span>
-                            </GameButton>
-                          ) : (
-                            <span className="text-[10px] font-led text-[#6f8699]">
-                              Ожидание
-                            </span>
-                          )}
+                              <span className="font-led text-base sm:text-lg font-extrabold leading-none tabular-nums">
+                                {dayNum}
+                              </span>
+                            </div>
+
+                            <div className="min-w-0 space-y-0.5">
+                              <div
+                                className={`font-display text-xs sm:text-sm font-bold leading-tight ${
+                                  isClaimed
+                                    ? 'text-[#9ab4b8]'
+                                    : def.isElite
+                                    ? 'text-[#fef3c7]'
+                                    : 'text-[#eef5fb]'
+                                }`}
+                              >
+                                {def.title}
+                              </div>
+
+                              {/* Rewards Strip */}
+                              <div
+                                className={`flex flex-wrap items-center gap-1.5 pt-1 text-[11px] font-led font-bold tabular-nums ${
+                                  def.isElite
+                                    ? 'justify-center sm:justify-start'
+                                    : 'justify-center'
+                                }`}
+                              >
+                                {def.credits > 0 && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-[#0c1c2a] border border-[#2c5370] text-[#9de6fc]">
+                                    <CreditHoloIcon className="w-3.5 h-2.5 shrink-0" />
+                                    <span>+{def.credits}</span>
+                                  </span>
+                                )}
+                                {def.amethysts > 0 && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-[#211338] border border-[#613b94] text-[#e9d5ff]">
+                                    <AmethystIcon className="w-3 h-3 shrink-0" />
+                                    <span>+{def.amethysts}</span>
+                                  </span>
+                                )}
+                                {def.cardsCount > 0 && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-[#261a0b] border border-[#8f6727] text-[#fcd37d]">
+                                    <Layers className="w-3 h-3 shrink-0" />
+                                    <span>
+                                      +{def.cardsCount}{' '}
+                                      {def.cardsCount === 1 ? 'карта' : 'карты'}
+                                    </span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Calendar Stamp / Action Footer */}
+                          <div
+                            className={`shrink-0 ${
+                              def.isElite ? 'sm:min-w-[140px]' : 'w-full'
+                            }`}
+                          >
+                            {isClaimed ? (
+                              <div className="w-full py-1.5 px-2.5 rounded-[4px] bg-[#0a1c17] border border-[#244a3c] flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-[0.07em] text-[#6ee7b7]">
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Получено</span>
+                              </div>
+                            ) : isCurrentClaimable ? (
+                              <GameButton
+                                variant="emerald"
+                                size="xs"
+                                fullWidth
+                                withOrnaments
+                                onClick={handleClaimStreak}
+                                className="min-h-[34px]"
+                              >
+                                <Gift className="w-3.5 h-3.5" />
+                                <span>Забрать</span>
+                              </GameButton>
+                            ) : (
+                              <div className="w-full py-1.5 px-2.5 rounded-[4px] bg-[#090f16] border border-[#1f2e3d] text-center font-led text-[10px] uppercase tracking-[0.08em] text-[#7a92a6]">
+                                {isTomorrow ? 'Откроется завтра' : `День ${def.day}`}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
@@ -600,6 +811,12 @@ export const RewardsHubModal: React.FC<RewardsHubModalProps> = ({
           </div>
         </div>
       </div>
+
+      <CardInspectModal
+        inspectState={inspectedCard}
+        zIndexClassName="z-[90]"
+        onClose={() => setInspectedCard(null)}
+      />
     </div>
   );
 };

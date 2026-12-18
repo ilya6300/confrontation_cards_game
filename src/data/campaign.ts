@@ -458,6 +458,7 @@ const DARK_BASE_POOL = [
   'ball_lightning',
   'zombie',
   'stone_golem',
+  'abnormal_lightning',
 ];
 
 const CYBER_POOL = [

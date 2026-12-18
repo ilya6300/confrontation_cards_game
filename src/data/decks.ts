@@ -40,7 +40,7 @@ export const DEFAULT_DARK_SIDE_DECK_15: string[] = [
   'ball_lightning',
   'zombie',
   'stone_golem',
-  'gargoyle',
+  'abnormal_lightning',
 ];
 
 export const DEFAULT_CYBER_ALIENS_DECK_15: string[] = [

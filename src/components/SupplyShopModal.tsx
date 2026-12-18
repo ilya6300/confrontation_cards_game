@@ -46,6 +46,7 @@ import {
   openSupplyChestOnServer,
 } from '../utils/apiClient';
 import { CardView } from './CardView';
+import { CardInspectModal, CardInspectModalState } from './CardInspectModal';
 import { CardSkinCarousel } from './CardSkinCarousel';
 import { GameButton } from './GameButton';
 import { CornerRivets } from './TacticalChrome';
@@ -77,6 +78,7 @@ import {
   UserCheck,
   X,
   Zap,
+  ZoomIn,
 } from 'lucide-react';
 
 export type ShopTabId =
@@ -168,6 +170,8 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
   const [showOddsModal, setShowOddsModal] = useState(false);
   const [oddsSideFilter, setOddsSideFilter] = useState<'all' | CardSide>('all');
   const [showcaseNotice, setShowcaseNotice] = useState<string | null>(null);
+  const [inspectedCard, setInspectedCard] =
+    useState<CardInspectModalState | null>(null);
 
   // Amethyst purchase feedback
   const [amethystNotice, setAmethystNotice] = useState<string | null>(null);
@@ -220,6 +224,7 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
     setPreviewSkinId(null);
     setAmethystNotice(null);
     setShowcaseNotice(null);
+    setInspectedCard(null);
   }, [isOpen, initialTab, initialPetId, profile.frameId, economy.equippedArenaId]);
 
   useEffect(() => {
@@ -232,7 +237,9 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (showAmethystModal) {
+        if (inspectedCard) {
+          return;
+        } else if (showAmethystModal) {
           setShowAmethystModal(false);
         } else if (showOddsModal) {
           setShowOddsModal(false);
@@ -243,7 +250,7 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, showOddsModal, showAmethystModal, onClose]);
+  }, [isOpen, inspectedCard, showOddsModal, showAmethystModal, onClose]);
 
   const filteredCards = useMemo(() => {
     const base =
@@ -676,9 +683,9 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
           {/* TAB 1: СНАБЖЕНИЕ (Containers + Faction Containers + Showcase)  */}
           {/* ============================================================== */}
           {activeSection === 'supply' && (
-            <div className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-[minmax(310px,0.95fr)_1.25fr] landscape-sm:grid landscape-sm:grid-cols-[0.95fr_1.25fr] gap-2 sm:gap-3.5 overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-[minmax(310px,0.95fr)_1.25fr] md:items-center landscape-sm:grid landscape-sm:grid-cols-[0.95fr_1.25fr] landscape-sm:items-stretch gap-2 sm:gap-3.5 overflow-hidden">
               {/* LEFT FIXED: SUPPLY CHEST WITH SUB-TABS (Обычный | Фракции) */}
-              <div className="shrink-0 relative p-2.5 sm:p-4 landscape-sm:p-2.5 rounded-[6px] steel-recessed border-[#344c61] flex flex-col justify-between gap-2 sm:gap-3 md:h-full overflow-hidden">
+              <div className="shrink-0 relative p-2.5 sm:p-4 landscape-sm:p-2.5 rounded-[6px] steel-recessed border-[#344c61] flex flex-col justify-between gap-2 sm:gap-3 md:max-h-full overflow-hidden">
                 <CornerRivets inset="sm" tone="rift" />
 
                 {/* Chest Sub-Tabs + Drop Odds */}
@@ -743,14 +750,32 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                         (() => {
                           const droppedCard = getCardById(chestReward.cardId);
                           if (!droppedCard) return null;
+                          const dropTier = cardLevelToStyleTier(
+                            chestReward.newLevel
+                          );
                           return (
-                            <CardView
-                              card={droppedCard}
-                              size="sm"
-                              overrideTier={cardLevelToStyleTier(
-                                chestReward.newLevel
-                              )}
-                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playSelect();
+                                setInspectedCard({
+                                  card: droppedCard,
+                                  mode: 'inspect',
+                                  overrideTier: dropTier,
+                                });
+                              }}
+                              title="Нажмите, чтобы посмотреть карту крупным планом"
+                              className="group relative cursor-pointer transition-transform hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7fd0ea] rounded-xl"
+                            >
+                              <CardView
+                                card={droppedCard}
+                                size="sm"
+                                overrideTier={dropTier}
+                              />
+                              <span className="pointer-events-none absolute top-1.5 right-1.5 z-20 w-6 h-6 rounded-[4px] bg-[#080f18]/85 border border-[#5bbbe0]/70 flex items-center justify-center text-[#9de6fc] opacity-80 group-hover:opacity-100 shadow-md">
+                                <ZoomIn className="w-3.5 h-3.5" />
+                              </span>
+                            </button>
                           );
                         })()
                       ) : (
@@ -887,14 +912,32 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                         {(() => {
                           const droppedCard = getCardById(chestReward.cardId);
                           if (!droppedCard) return null;
+                          const dropTier = cardLevelToStyleTier(
+                            chestReward.newLevel
+                          );
                           return (
-                            <CardView
-                              card={droppedCard}
-                              size="sm"
-                              overrideTier={cardLevelToStyleTier(
-                                chestReward.newLevel
-                              )}
-                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playSelect();
+                                setInspectedCard({
+                                  card: droppedCard,
+                                  mode: 'inspect',
+                                  overrideTier: dropTier,
+                                });
+                              }}
+                              title="Нажмите, чтобы посмотреть карту крупным планом"
+                              className="group relative cursor-pointer transition-transform hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7fd0ea] rounded-xl shrink-0"
+                            >
+                              <CardView
+                                card={droppedCard}
+                                size="sm"
+                                overrideTier={dropTier}
+                              />
+                              <span className="pointer-events-none absolute top-1.5 right-1.5 z-20 w-6 h-6 rounded-[4px] bg-[#080f18]/85 border border-[#5bbbe0]/70 flex items-center justify-center text-[#9de6fc] opacity-80 group-hover:opacity-100 shadow-md">
+                                <ZoomIn className="w-3.5 h-3.5" />
+                              </span>
+                            </button>
                           );
                         })()}
                         <div className="flex-1 md:flex-none landscape-sm:flex-1 min-w-0 w-full flex flex-col gap-2">
@@ -1016,14 +1059,14 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
               </div>
 
               {/* RIGHT: DAILY SHOWCASE (Scrollable only in xs portrait stacked mode) */}
-              <div className="flex-1 min-h-0 flex flex-col p-2.5 sm:p-4 landscape-sm:p-2 rounded-[6px] steel-recessed border-[#2f4559] overflow-hidden">
+              <div className="flex-1 md:flex-none landscape-sm:flex-1 min-h-0 md:max-h-full flex flex-col p-2.5 sm:p-4 landscape-sm:p-2 rounded-[6px] steel-recessed border-[#2f4559] overflow-hidden">
                 <div className="shrink-0 flex items-center justify-between gap-2 pb-1.5 landscape-sm:pb-1 border-b border-[#253647]">
                   <div>
                     <h3 className="font-display text-sm sm:text-base landscape-sm:text-sm font-bold uppercase tracking-[0.06em] text-[#eef5fb]">
                       Витрина дня
                     </h3>
                     <p className="text-[10px] sm:text-xs text-[#9cb4c8] landscape-sm:hidden">
-                      Случайные карты со скидкой
+                      Случайные карты со скидкой · нажмите на карту для просмотра
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#0b131c] border border-[#2d4256] font-led text-[11px] text-[#7fd0ea] tabular-nums shrink-0">
@@ -1038,7 +1081,7 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                   </div>
                 )}
 
-                <div className="flex-1 min-h-0 overflow-y-auto sm:overflow-hidden steel-scrollbar pt-2 landscape-sm:pt-1.5 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5 items-stretch">
+                <div className="flex-1 md:flex-none min-h-0 overflow-y-auto sm:overflow-visible steel-scrollbar pt-2 sm:pt-3 landscape-sm:pt-1.5 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5 items-start">
                   {dailyShowcaseOffers.map((offer) => {
                     const card = getCardById(offer.cardId);
                     if (!card) return null;
@@ -1061,14 +1104,31 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                     return (
                       <div
                         key={`${offer.slotIndex}-${offer.cardId}`}
-                        className={`p-2 sm:p-2.5 landscape-sm:p-1.5 rounded-[6px] border flex flex-row sm:flex-col items-center justify-between gap-2 landscape-sm:gap-1 text-left sm:text-center overflow-hidden ${cardShellCls}`}
+                        className={`p-2 sm:p-2.5 landscape-sm:p-1.5 rounded-[6px] border flex flex-row sm:flex-col items-center justify-start gap-2 landscape-sm:gap-1 text-left sm:text-center overflow-hidden ${cardShellCls}`}
                       >
-                        <div className="shrink-0 flex items-center justify-center sm:flex-1 sm:min-h-0">
-                          <CardView
-                            card={card}
-                            size="sm"
-                            overrideTier={st.tier}
-                          />
+                        <div className="shrink-0 flex items-center justify-center">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playSelect();
+                              setInspectedCard({
+                                card,
+                                mode: 'inspect',
+                                overrideTier: st.tier,
+                              });
+                            }}
+                            title="Нажмите, чтобы посмотреть карту крупным планом"
+                            className="group relative cursor-pointer transition-transform hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7fd0ea] rounded-xl"
+                          >
+                            <CardView
+                              card={card}
+                              size="sm"
+                              overrideTier={st.tier}
+                            />
+                            <span className="pointer-events-none absolute top-1.5 right-1.5 z-20 w-6 h-6 rounded-[4px] bg-[#080f18]/85 border border-[#5bbbe0]/70 flex items-center justify-center text-[#9de6fc] opacity-75 group-hover:opacity-100 shadow-md">
+                              <ZoomIn className="w-3.5 h-3.5" />
+                            </span>
+                          </button>
                         </div>
 
                         <div className="flex-1 sm:flex-none min-w-0 w-full flex flex-col gap-1 landscape-sm:gap-0.5 sm:items-center">
@@ -1165,22 +1225,40 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="hidden xl:block landscape-sm:hidden">
-                    <CardView
-                      card={selectedCard}
-                      size="md"
-                      overrideTier={effectivePreviewTier}
-                      overrideSkinId={effectivePreviewSkinId}
-                    />
-                  </div>
-                  <div className="xl:hidden landscape-sm:block">
-                    <CardView
-                      card={selectedCard}
-                      size="sm"
-                      overrideTier={effectivePreviewTier}
-                      overrideSkinId={effectivePreviewSkinId}
-                    />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playSelect();
+                      setInspectedCard({
+                        card: selectedCard,
+                        mode: 'inspect',
+                        overrideTier: effectivePreviewTier,
+                        overrideSkinId: effectivePreviewSkinId,
+                      });
+                    }}
+                    title="Нажмите, чтобы посмотреть карту крупным планом"
+                    className="group relative cursor-pointer transition-transform hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7fd0ea] rounded-xl"
+                  >
+                    <div className="hidden xl:block landscape-sm:hidden">
+                      <CardView
+                        card={selectedCard}
+                        size="md"
+                        overrideTier={effectivePreviewTier}
+                        overrideSkinId={effectivePreviewSkinId}
+                      />
+                    </div>
+                    <div className="xl:hidden landscape-sm:block">
+                      <CardView
+                        card={selectedCard}
+                        size="sm"
+                        overrideTier={effectivePreviewTier}
+                        overrideSkinId={effectivePreviewSkinId}
+                      />
+                    </div>
+                    <span className="pointer-events-none absolute top-1.5 right-1.5 z-20 w-6 h-6 rounded-[4px] bg-[#080f18]/85 border border-[#5bbbe0]/70 flex items-center justify-center text-[#9de6fc] opacity-80 group-hover:opacity-100 shadow-md">
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </span>
+                  </button>
                 </div>
 
                 {/* Controls Column */}
@@ -1320,6 +1398,14 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                       card={selectedCard}
                       focusedSkinId={effectivePreviewSkinId}
                       onSelectSkin={setPreviewSkinId}
+                      onInspectSkin={(skinId) =>
+                        setInspectedCard({
+                          card: selectedCard,
+                          mode: 'inspect',
+                          overrideTier: effectivePreviewTier,
+                          overrideSkinId: skinId,
+                        })
+                      }
                       compact
                     />
                   )}
@@ -1347,16 +1433,35 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                       ).length;
 
                       return (
-                        <button
+                        <div
                           key={card.id}
-                          type="button"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => {
                             sound.playUiClick();
                             setSelectedCardId(card.id);
                             setPreviewLevel(null);
                             setPreviewSkinId(null);
                           }}
-                          className={`relative p-2 rounded-[6px] border flex flex-col items-center gap-1 transition-all cursor-pointer text-center ${
+                          onDoubleClick={() => {
+                            sound.playSelect();
+                            setInspectedCard({
+                              card,
+                              mode: 'inspect',
+                              overrideTier: st.tier,
+                              overrideSkinId: st.equippedSkinId,
+                            });
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              sound.playUiClick();
+                              setSelectedCardId(card.id);
+                              setPreviewLevel(null);
+                              setPreviewSkinId(null);
+                            }
+                          }}
+                          className={`group relative p-2 rounded-[6px] border flex flex-col items-center gap-1 transition-all cursor-pointer text-center ${
                             active
                               ? readyToUpgrade
                                 ? 'bg-[#103026] border-[#3ee8c8] shadow-[0_0_16px_rgba(62,232,200,0.3)]'
@@ -1366,6 +1471,24 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                               : 'bg-[#0d141c] border-[#273747] hover:border-[#4c677f]'
                           }`}
                         >
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sound.playSelect();
+                              setInspectedCard({
+                                card,
+                                mode: 'inspect',
+                                overrideTier: st.tier,
+                                overrideSkinId: st.equippedSkinId,
+                              });
+                            }}
+                            title="Посмотреть карту крупным планом"
+                            aria-label={`Посмотреть ${card.name} крупным планом`}
+                            className="absolute top-1.5 left-1.5 z-20 w-6 h-6 rounded-[4px] bg-[#080f18]/88 hover:bg-[#132638] border border-[#49637a] hover:border-[#7fd0ea] flex items-center justify-center text-[#9de6fc] opacity-75 group-hover:opacity-100 transition-opacity cursor-pointer"
+                          >
+                            <ZoomIn className="w-3.5 h-3.5" />
+                          </button>
                           <div
                             className={`relative ${
                               !unlocked ? 'grayscale-[55%] brightness-[0.82]' : ''
@@ -1410,7 +1533,7 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                               </div>
                             ) : null}
                           </div>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -1481,22 +1604,43 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                         aria-hidden="true"
                         className="absolute -bottom-1 w-24 h-4 rounded-full bg-[#38bdf8]/40 blur-md"
                       />
-                      <div className="hidden xl:block landscape-sm:hidden">
-                        <CardView
-                          card={sampleFactionCard}
-                          size="md"
-                          isFaceDown={flipPreviewBack}
-                          overrideBackSkinId={selectedBackSkin.id}
-                        />
-                      </div>
-                      <div className="xl:hidden landscape-sm:block">
-                        <CardView
-                          card={sampleFactionCard}
-                          size="sm"
-                          isFaceDown={flipPreviewBack}
-                          overrideBackSkinId={selectedBackSkin.id}
-                        />
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playSelect();
+                          setInspectedCard({
+                            card: sampleFactionCard,
+                            mode: 'inspect',
+                            ownerLabel: flipPreviewBack
+                              ? selectedBackSkin.name
+                              : sampleFactionCard.name,
+                            isFaceDown: flipPreviewBack,
+                            overrideBackSkinId: selectedBackSkin.id,
+                          });
+                        }}
+                        title="Нажмите, чтобы посмотреть крупным планом"
+                        className="group relative cursor-pointer transition-transform hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7fd0ea] rounded-xl"
+                      >
+                        <div className="hidden xl:block landscape-sm:hidden">
+                          <CardView
+                            card={sampleFactionCard}
+                            size="md"
+                            isFaceDown={flipPreviewBack}
+                            overrideBackSkinId={selectedBackSkin.id}
+                          />
+                        </div>
+                        <div className="xl:hidden landscape-sm:block">
+                          <CardView
+                            card={sampleFactionCard}
+                            size="sm"
+                            isFaceDown={flipPreviewBack}
+                            overrideBackSkinId={selectedBackSkin.id}
+                          />
+                        </div>
+                        <span className="pointer-events-none absolute top-1.5 right-1.5 z-20 w-6 h-6 rounded-[4px] bg-[#080f18]/85 border border-[#5bbbe0]/70 flex items-center justify-center text-[#9de6fc] opacity-80 group-hover:opacity-100 shadow-md">
+                          <ZoomIn className="w-3.5 h-3.5" />
+                        </span>
+                      </button>
                     </div>
 
                     <div className="flex-1 md:flex-none landscape-sm:flex-1 min-w-0 w-full flex flex-col gap-1.5 sm:gap-2">
@@ -1585,20 +1729,51 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                           const active = selectedBackSkin.id === skin.id;
 
                           return (
-                            <button
+                            <div
                               key={skin.id}
-                              type="button"
+                              role="button"
+                              tabIndex={0}
                               onClick={() => {
                                 sound.playUiClick();
                                 setPreviewBackId(skin.id);
                                 setFlipPreviewBack(true);
                               }}
-                              className={`p-2 sm:p-2.5 landscape-sm:p-1.5 rounded-[6px] border flex flex-col items-center gap-1.5 landscape-sm:gap-1 text-center transition-all cursor-pointer ${
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  sound.playUiClick();
+                                  setPreviewBackId(skin.id);
+                                  setFlipPreviewBack(true);
+                                }
+                              }}
+                              className={`group relative p-2 sm:p-2.5 landscape-sm:p-1.5 rounded-[6px] border flex flex-col items-center gap-1.5 landscape-sm:gap-1 text-center transition-all cursor-pointer ${
                                 active
                                   ? 'bg-[#152d3e] border-[#76d2f0] shadow-[0_0_16px_rgba(118,210,240,0.28)]'
                                   : 'bg-[#0d141c] border-[#273747] hover:border-[#4c677f]'
                               }`}
                             >
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  sound.playSelect();
+                                  const factionCard =
+                                    ALL_CARDS.find((c) => c.side === skin.side) ??
+                                    ALL_CARDS[0];
+                                  setInspectedCard({
+                                    card: factionCard,
+                                    mode: 'inspect',
+                                    ownerLabel: skin.name,
+                                    isFaceDown: true,
+                                    overrideBackSkinId: skin.id,
+                                  });
+                                }}
+                                title="Посмотреть рубашку крупным планом"
+                                aria-label={`Посмотреть ${skin.name} крупным планом`}
+                                className="absolute top-1.5 right-1.5 z-20 w-6 h-6 rounded-[4px] bg-[#080f18]/88 hover:bg-[#132638] border border-[#49637a] hover:border-[#7fd0ea] flex items-center justify-center text-[#9de6fc] opacity-75 group-hover:opacity-100 transition-opacity cursor-pointer"
+                              >
+                                <ZoomIn className="w-3.5 h-3.5" />
+                              </button>
                               <img
                                 src={skin.image}
                                 alt={skin.name}
@@ -1637,7 +1812,7 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                                   </>
                                 )}
                               </div>
-                            </button>
+                            </div>
                           );
                         })}
                       </div>
@@ -2272,9 +2447,10 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                     const tierMeta = CARD_STYLE_TIERS[st.tier];
                     const liveInit = getCardInitiativeForTier(card, st.tier);
                     return (
-                      <button
+                      <div
                         key={card.id}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         onClick={() => {
                           sound.playUiClick();
                           setShowOddsModal(false);
@@ -2284,7 +2460,19 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                           setPreviewSkinId(null);
                           setActiveSection('cards');
                         }}
-                        className={`p-2 rounded-[5px] bg-[#0d151e] hover:bg-[#152434] border border-[#2a3b4c] hover:border-[#79cce8] transition-all flex flex-col items-center gap-1 cursor-pointer text-center ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            sound.playUiClick();
+                            setShowOddsModal(false);
+                            setSelectedCardId(card.id);
+                            setCardFilterSide(card.side);
+                            setPreviewLevel(null);
+                            setPreviewSkinId(null);
+                            setActiveSection('cards');
+                          }
+                        }}
+                        className={`group relative p-2 rounded-[5px] bg-[#0d151e] hover:bg-[#152434] border border-[#2a3b4c] hover:border-[#79cce8] transition-all flex flex-col items-center gap-1 cursor-pointer text-center ${
                           !unlocked ? 'opacity-65' : ''
                         }`}
                       >
@@ -2294,7 +2482,25 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                           </span>
                           <span className="text-[#f0ba73]">⚡{liveInit}</span>
                         </div>
-                        <div className={!unlocked ? 'grayscale-[55%]' : ''}>
+                        <div className={`relative ${!unlocked ? 'grayscale-[55%]' : ''}`}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sound.playSelect();
+                              setInspectedCard({
+                                card,
+                                mode: 'inspect',
+                                overrideTier: st.tier,
+                                overrideSkinId: st.equippedSkinId,
+                              });
+                            }}
+                            title="Посмотреть карту крупным планом"
+                            aria-label={`Посмотреть ${card.name} крупным планом`}
+                            className="absolute top-1 right-1 z-20 w-5 h-5 rounded-[3px] bg-[#080f18]/88 hover:bg-[#132638] border border-[#49637a] hover:border-[#7fd0ea] flex items-center justify-center text-[#9de6fc] opacity-75 group-hover:opacity-100 transition-opacity cursor-pointer"
+                          >
+                            <ZoomIn className="w-3 h-3" />
+                          </button>
                           <CardView card={card} size="sm" />
                         </div>
                         <div className="w-full min-w-0">
@@ -2316,7 +2522,7 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                               : 'Ур. 4/4 · Макс.'}
                           </div>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -2332,6 +2538,12 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
           </div>
         )}
       </div>
+
+      <CardInspectModal
+        inspectState={inspectedCard}
+        zIndexClassName="z-[90]"
+        onClose={() => setInspectedCard(null)}
+      />
     </div>
   );
 };
