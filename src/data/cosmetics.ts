@@ -1,21 +1,26 @@
 import { CardSide } from '../types/game';
 import { getCardById } from './cards';
 
-import altTankImg from '../assets/images/alt_tank_armata_1796538471418.jpg';
-import altExoSquadImg from '../assets/images/alt_exo_squad_1796538471472.jpg';
+import altTankImg from '../assets/images/alt_tank_armata_cutout.png';
 import altExoSquadBmpCamoImg from '../assets/images/alt_exo_squad_bmp_camo_1797316754266.jpg';
-import altExoSquadBmpStealthImg from '../assets/images/alt_exo_squad_bmp_stealth_1797316695760.jpg';
-import altExoSquadProImg from '../assets/images/alt_exo_squad_pro_1797316398785.jpg';
-import altExoSquadStealthImg from '../assets/images/alt_exo_squad_stealth_1797281511240.jpg';
+import altWarRobotsImg from '../assets/images/elite_war_robots_1797588267925.jpg';
+import altBattleChurchImg from '../assets/images/alt_battle_church_1797586971801.jpg';
+import altMedicImg from '../assets/images/elite_medic_full_1797588267519.jpg';
 import altVampireImg from '../assets/images/alt_vampire_1796538471846.jpg';
 import altDemonImg from '../assets/images/alt_demon_1796538473493.jpg';
+import altGhostImg from '../assets/images/elite_fear_within_1797588270674.jpg';
+import altOldWizardImg from '../assets/images/alt_old_wizard_1797586972224.jpg';
+import altAstralHunterImg from '../assets/images/elite_dark_stalker_1797588272885.jpg';
 import altCyberCommanderImg from '../assets/images/alt_cyber_commander_1796538470113.jpg';
 import altPhaseScoutImg from '../assets/images/alt_phase_scout_1796538470485.jpg';
+import altOrbitalKnightImg from '../assets/images/alt_orbital_knight_1797586972427.jpg';
+import altHeavyAutomatonImg from '../assets/images/elite_heavy_automaton_1797588271444.jpg';
+import altScannerHunterImg from '../assets/images/elite_scanner_hunter_1797588271023.jpg';
 
-import resDefaultBackImg from '../assets/images/resistance_card_back_1795176355731.jpg';
+import resDefaultBackImg from '../assets/images/resistance_card_back_seamless_1795180642698.jpg';
 import resChromeBackImg from '../assets/images/card_back_res_chrome_1796590345050.jpg';
 import resGoldBackImg from '../assets/images/card_back_res_gold_1796590346222.jpg';
-import darkDefaultBackImg from '../assets/images/dark_side_card_back_1795176356295.jpg';
+import darkDefaultBackImg from '../assets/images/dark_side_card_back_seamless_1795180642859.jpg';
 import darkObsidianBackImg from '../assets/images/card_back_dark_obsidian_1796590344857.jpg';
 import darkEclipseBackImg from '../assets/images/card_back_dark_eclipse_1796590346008.jpg';
 import cyberDefaultBackImg from '../assets/images/cyber_card_back_1796303691335.jpg';
@@ -246,9 +251,30 @@ export const ALT_ART_CATALOG: AltArtOption[] = [
   {
     cardId: 'exo_squad',
     title: 'Экзо-отряд «БМП Камуфляж»',
-    subtitle: 'Спецоперация в лесной зоне',
+    subtitle: 'Боевой выход на броне БМП',
     image: altExoSquadBmpCamoImg,
     amethystPrice: 120,
+  },
+  {
+    cardId: 'war_robots',
+    title: 'Штурмовой легион «Титан»',
+    subtitle: 'Тяжёлый прорыв руин',
+    image: altWarRobotsImg,
+    amethystPrice: 160,
+  },
+  {
+    cardId: 'battle_church',
+    title: 'Крестовый бастион',
+    subtitle: 'Пылающий собор ордена',
+    image: altBattleChurchImg,
+    amethystPrice: 130,
+  },
+  {
+    cardId: 'medic',
+    title: 'Полевой ангел',
+    subtitle: 'Фронтовая санитарка',
+    image: altMedicImg,
+    amethystPrice: 110,
   },
   {
     cardId: 'vampire',
@@ -265,6 +291,27 @@ export const ALT_ART_CATALOG: AltArtOption[] = [
     amethystPrice: 160,
   },
   {
+    cardId: 'ghost',
+    title: 'Страх внутри',
+    subtitle: 'Кошмар из глубин разума',
+    image: altGhostImg,
+    amethystPrice: 130,
+  },
+  {
+    cardId: 'old_wizard',
+    title: 'Архимаг пустоты',
+    subtitle: 'Хранитель древних рун',
+    image: altOldWizardImg,
+    amethystPrice: 120,
+  },
+  {
+    cardId: 'astral_hunter',
+    title: 'Следопыт тьмы',
+    subtitle: 'Клинки астральной бездны',
+    image: altAstralHunterImg,
+    amethystPrice: 130,
+  },
+  {
     cardId: 'cyber_commander',
     title: 'Спектральный командор',
     subtitle: 'Кибер-протокол «Омега»',
@@ -277,6 +324,27 @@ export const ALT_ART_CATALOG: AltArtOption[] = [
     subtitle: 'Стелс-разведка орбиты',
     image: altPhaseScoutImg,
     amethystPrice: 110,
+  },
+  {
+    cardId: 'orbital_knight',
+    title: 'Страж орбиты',
+    subtitle: 'Квантовый паладин Роя',
+    image: altOrbitalKnightImg,
+    amethystPrice: 140,
+  },
+  {
+    cardId: 'heavy_automaton',
+    title: 'Осадный джаггернаут',
+    subtitle: 'Титановая броня серии X',
+    image: altHeavyAutomatonImg,
+    amethystPrice: 120,
+  },
+  {
+    cardId: 'scanner_hunter',
+    title: 'Спектр-снайпер',
+    subtitle: 'Орбитальный перехват',
+    image: altScannerHunterImg,
+    amethystPrice: 130,
   },
 ];
 
@@ -316,43 +384,6 @@ export function getCardSkins(cardId: string, _side?: CardSide): CardSkinOption[]
       amethystPrice: alt.amethystPrice,
       usesBlankAltFrame: true,
     });
-  }
-
-  if (cardId === 'exo_squad') {
-    skins.push(
-      {
-        id: 'exo_squad_bmp_stealth',
-        title: 'БМП «Стелс»',
-        rarityLabel: 'Спецоперация',
-        image: altExoSquadBmpStealthImg,
-        amethystPrice: 140,
-        usesBlankAltFrame: true,
-      },
-      {
-        id: 'exo_squad_pro',
-        title: 'Экзо-Профи',
-        rarityLabel: 'Ветеран',
-        image: altExoSquadProImg,
-        amethystPrice: 150,
-        usesBlankAltFrame: true,
-      },
-      {
-        id: 'exo_squad_stealth',
-        title: 'Ночной призрак',
-        rarityLabel: 'Стелс',
-        image: altExoSquadStealthImg,
-        amethystPrice: 160,
-        usesBlankAltFrame: true,
-      },
-      {
-        id: 'exo_squad_tactical',
-        title: 'Штурмовой корпус',
-        rarityLabel: 'Гвардия',
-        image: altExoSquadImg,
-        amethystPrice: 130,
-        usesBlankAltFrame: true,
-      }
-    );
   }
 
   return skins;

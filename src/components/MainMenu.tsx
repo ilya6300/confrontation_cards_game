@@ -7,6 +7,7 @@ import { CornerRivets } from './TacticalChrome';
 import { ProfileFrameAvatar } from './ProfileFrameAvatar';
 import { UserProfile, getProfileXpPercent } from '../utils/profile';
 import {
+  formatChestCountdown,
   getClaimableRewardsCount,
   getTotalUpgradeableCardsCount,
   getUnlockedCardIdsForSide,
@@ -15,10 +16,13 @@ import {
   useEconomy,
 } from '../utils/economy';
 import { CreditHoloIcon, AmethystIcon } from './CurrencyIcons';
+import { AudioControlsButton } from './AudioControlsButton';
+import { FullscreenButton } from './FullscreenButton';
 import { ShopTabId } from './SupplyShopModal';
 import { PETS_CATALOG, PetDefinition, getPetById } from '../data/cosmetics';
 import { PetAvatar, PetHoloPodium, PetVisualState } from './PetAvatar';
 import { sound } from '../utils/sound';
+import dailyChestCutoutImg from '../assets/images/daily_chest_cutout.png';
 import campaignIntroImg from '../assets/images/campaign_intro_demon_1795176357695.jpg';
 import menuModeBattleImg from '../assets/images/menu_mode_battle_1796506331513.jpg';
 import menuModeMayhemImg from '../assets/images/menu_mode_mayhem_1796506332919.jpg';
@@ -147,7 +151,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
   const equippedPet = getPetById(economy.equippedPetId);
   const showcasePet = equippedPet ?? PETS_CATALOG[0];
-  const isChestReady = Math.max(0, economy.chestNextAvailableAt - nowMs) === 0;
+  const chestRemainingMs = Math.max(0, economy.chestNextAvailableAt - nowMs);
+  const isChestReady = chestRemainingMs === 0;
+  const chestCountdownLabel = isChestReady
+    ? 'Готов'
+    : formatChestCountdown(chestRemainingMs);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -303,8 +311,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     <div className="relative h-dvh w-full overflow-hidden flex flex-col bg-[#080c12] text-[#e6eef5]">
       <MenuBackground tone="bright" />
 
-      {/* 1. COMPACT SINGLE-ROW TOP HUD BAR */}
-      <header className="relative z-30 shrink-0 w-full steel-bar border-x-0 border-t-0 border-b-[#364b60] px-2 sm:px-5 py-1.5 sm:py-2 landscape-sm:py-1 flex items-center justify-between gap-1.5 sm:gap-3">
+      {/* 1. COMPACT TOP HUD BAR (Responsive: wraps neatly on narrow mobile, single row on sm+/landscape) */}
+      <header className="relative z-30 shrink-0 w-full steel-bar border-x-0 border-t-0 border-b-[#364b60] px-2 sm:px-5 py-1.5 sm:py-2 landscape-sm:py-1 flex flex-wrap sm:flex-nowrap landscape-sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5 sm:gap-3">
         {/* Left: Avatar + LVL badge + Nickname + Thin XP Progress Bar */}
         <button
           type="button"
@@ -313,7 +321,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             onOpenProfile();
           }}
           title="Открыть профиль командира"
-          className="group flex items-center gap-1.5 sm:gap-2.5 pr-1 sm:pr-2 py-0.5 rounded-[4px] hover:bg-[#1a2836]/70 transition-colors cursor-pointer text-left min-w-0 flex-1 max-w-[165px] min-[400px]:max-w-[205px] sm:max-w-[290px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#79cce8]"
+          className="group flex items-center gap-1.5 sm:gap-2.5 pr-1 sm:pr-2 py-0.5 rounded-[4px] hover:bg-[#1a2836]/70 transition-colors cursor-pointer text-left min-w-0 flex-1 max-w-[180px] min-[400px]:max-w-[215px] sm:max-w-[260px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#79cce8]"
         >
           <div className="shrink-0 scale-90 sm:scale-100 origin-left">
             <ProfileFrameAvatar
@@ -340,10 +348,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </div>
         </button>
 
-        {/* Right: Credits + Amethysts + Single Settings Button */}
-        <div className="flex items-center gap-1 min-[390px]:gap-1.5 sm:gap-2.5 shrink-0">
+        {/* Currencies: Credits + Amethysts (Frameless) */}
+        <div className="flex items-center gap-2 min-[390px]:gap-2.5 sm:gap-3.5 shrink-0 sm:ml-auto">
           {/* Credits Counter + '+' */}
-          <div className="h-8 sm:h-9 rounded-[4px] bg-[#0c141d]/95 border border-[#32516b] hover:border-[#6ec9e8] transition-colors flex items-stretch overflow-hidden shrink-0 shadow-[inset_0_1px_0_rgba(148,220,247,0.12)]">
+          <div className="h-8 sm:h-9 rounded-[4px] hover:bg-white/5 transition-colors flex items-center shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -351,9 +359,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 onOpenShop();
               }}
               title="Кредиты снабжения · Открыть арсенал"
-              className="flex items-center gap-1 sm:gap-1.5 pl-1.5 pr-1 sm:pl-2.5 sm:pr-2 text-[#eef6fc] cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1 sm:gap-1.5 px-1 sm:px-1.5 text-[#eef6fc] cursor-pointer whitespace-nowrap"
             >
-              <CreditHoloIcon className="w-3.5 h-2.5 sm:w-4 sm:h-3 shrink-0" />
+              <CreditHoloIcon className="w-4 h-3 sm:w-4 sm:h-3 shrink-0" />
               <span className="font-led text-[10px] min-[390px]:text-[11px] sm:text-xs font-bold tabular-nums">
                 {economy.credits.toLocaleString('ru-RU')}
               </span>
@@ -365,14 +373,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 onOpenShop();
               }}
               aria-label="Пополнить или потратить кредиты"
-              className="px-1 sm:px-2 border-l border-[#2a4357] bg-[#142230] hover:bg-[#1c3245] text-[#9edff5] text-xs font-bold flex items-center justify-center cursor-pointer"
+              className="px-1 sm:px-1.5 text-[#9edff5] hover:text-white text-xs sm:text-sm font-bold flex items-center justify-center cursor-pointer"
             >
               +
             </button>
           </div>
 
           {/* Amethysts Counter + '+' */}
-          <div className="h-8 sm:h-9 rounded-[4px] bg-[#130e1e]/95 border border-[#5b3882] hover:border-[#b77df7] transition-colors flex items-stretch overflow-hidden shrink-0 shadow-[inset_0_1px_0_rgba(216,180,254,0.12)]">
+          <div className="h-8 sm:h-9 rounded-[4px] hover:bg-white/5 transition-colors flex items-center shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -384,9 +392,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 }
               }}
               title="Аметисты · Пополнить"
-              className="flex items-center gap-1 sm:gap-1.5 pl-1.5 pr-1 sm:pl-2.5 sm:pr-2 text-[#f3e8ff] cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1 sm:gap-1.5 px-1 sm:px-1.5 text-[#f3e8ff] cursor-pointer whitespace-nowrap"
             >
-              <AmethystIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <AmethystIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span className="font-led text-[10px] min-[390px]:text-[11px] sm:text-xs font-bold tabular-nums">
                 {economy.amethysts.toLocaleString('ru-RU')}
               </span>
@@ -402,18 +410,70 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 }
               }}
               aria-label="Пополнить аметисты"
-              className="px-1 sm:px-2 border-l border-[#492c69] bg-[#201633] hover:bg-[#2c1e45] text-[#d8b4fe] text-xs font-bold flex items-center justify-center cursor-pointer"
+              className="px-1 sm:px-1.5 text-[#d8b4fe] hover:text-white text-xs sm:text-sm font-bold flex items-center justify-center cursor-pointer"
             >
               +
             </button>
           </div>
+        </div>
 
-          {/* Single Settings Button (Houses Audio, Window/Fullscreen & Rules inside) */}
-          <SettingsButton
-            showLabel
-            onClick={onOpenSettings}
-            className="!h-8 sm:!h-9 !px-2 sm:!px-3 !text-[10px] min-[390px]:!text-[11px] sm:!text-xs shrink-0 whitespace-nowrap"
-          />
+        {/* Top Tactical Shortcuts: Supply Chest (Frameless) + Audio + Fullscreen + Settings */}
+        <div className="w-full sm:w-auto landscape-sm:w-auto flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2.5 shrink-0 pt-1 sm:pt-0 landscape-sm:pt-0 border-t border-[#223242]/80 sm:border-t-0 landscape-sm:border-t-0">
+          {/* Frameless Supply Chest Shortcut with Live Timer */}
+          <button
+            type="button"
+            onClick={() => {
+              sound.playUiClick();
+              onOpenDailyRewards();
+            }}
+            title={
+              isChestReady
+                ? 'Сундук снабжения готов к открытию'
+                : `Сундук снабжения · Через ${chestCountdownLabel}`
+            }
+            className={`group relative h-8 sm:h-9 px-1.5 sm:px-2 rounded-[4px] flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer shrink-0 hover:bg-white/5 ${
+              isChestReady ? 'text-[#ecfdf5]' : 'text-[#dce9f5]'
+            }`}
+          >
+            <span className="relative shrink-0">
+              <img
+                src={dailyChestCutoutImg}
+                alt="Сундук"
+                draggable={false}
+                className="w-6 h-6 sm:w-7 sm:h-7 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+              />
+              {isChestReady && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#34d399] ring-2 ring-[#0d2219] animate-pulse"
+                />
+              )}
+            </span>
+            <span className="flex flex-col items-start leading-none text-left">
+              <span className="font-display text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.06em] whitespace-nowrap">
+                Сундук
+              </span>
+              <span
+                className={`font-led text-[9px] sm:text-[10px] font-bold tabular-nums whitespace-nowrap ${
+                  isChestReady ? 'text-[#6ee7b7]' : 'text-[#9bb8d3]'
+                }`}
+              >
+                {chestCountdownLabel}
+              </span>
+            </span>
+          </button>
+
+          {/* Right Companion Controls: Audio + Fullscreen + Settings */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <AudioControlsButton className="shrink-0 [&_button]:!h-8 sm:[&_button]:!h-9 [&_button]:!px-2" />
+
+            <FullscreenButton className="!h-8 sm:!h-9 !px-2 shrink-0" />
+
+            <SettingsButton
+              onClick={onOpenSettings}
+              className="!h-8 sm:!h-9 !px-2 sm:!px-2.5 shrink-0"
+            />
+          </div>
         </div>
       </header>
 

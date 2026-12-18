@@ -25,7 +25,7 @@ const LOADING_STATUS_LINES: string[] = [
 ];
 
 
-const APP_VERSION = 'v0.4.2';
+const APP_VERSION = `v${__APP_VERSION__}`;
 
 export const ResourcePreloaderScreen: React.FC<ResourcePreloaderScreenProps> = ({
   onComplete,
@@ -219,8 +219,8 @@ export const ResourcePreloaderScreen: React.FC<ResourcePreloaderScreenProps> = (
           aria-hidden="true"
           className="flex-1 h-px bg-gradient-to-r from-transparent to-[#3a4f63]/70"
         />
-        <span className="font-led text-[10px] sm:text-[11px] tracking-[0.1em] text-[#8399ad] whitespace-nowrap">
-          [ {APP_VERSION} // ТАКТИЧЕСКИЙ РУБЕЖ ]
+        <span className="font-led text-[10px] sm:text-[11px] tracking-[0.1em] text-[#8399ad] whitespace-nowrap tabular-nums">
+          {APP_VERSION}
         </span>
         <span
           aria-hidden="true"

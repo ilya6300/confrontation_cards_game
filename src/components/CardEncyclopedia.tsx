@@ -17,6 +17,7 @@ import { CardVisualFxOverlay } from './CardVisualFxOverlay';
 import { GameButton } from './GameButton';
 import { SettingsButton } from './SettingsModal';
 import { MenuBackground } from './MenuBackground';
+import { RulesContent } from './RulesModal';
 import {
   ArrowUp,
   ArrowUpDown,
@@ -25,11 +26,13 @@ import {
   Lock,
   Search,
   Shield,
+  ShieldAlert,
   Skull,
   Sparkles,
   X,
 } from 'lucide-react';
 
+type EncyclopediaMainTab = 'cards' | 'rules';
 type EncyclopediaFilter = CardType | 'all' | 'hidden';
 type EncyclopediaSort = 'initiative' | 'rank' | 'name';
 
@@ -61,6 +64,7 @@ export const CardEncyclopedia: React.FC<CardEncyclopediaProps> = ({
   onOpenSettings,
 }) => {
   const economy = useEconomy();
+  const [activeMainTab, setActiveMainTab] = useState<EncyclopediaMainTab>('cards');
   const [activeSide, setActiveSide] = useState<CardSide>(initialSide);
   const [filter, setFilter] = useState<EncyclopediaFilter>('all');
   const [sortBy, setSortBy] = useState<EncyclopediaSort>('initiative');
@@ -185,13 +189,50 @@ export const CardEncyclopedia: React.FC<CardEncyclopediaProps> = ({
             <h1 className="font-display text-xs sm:text-sm font-bold uppercase tracking-[0.07em] text-[#eef6fc] truncate">
               Энциклопедия
             </h1>
-            <span className="font-led text-[10px] px-1.5 py-0.5 rounded-[2px] bg-[#0e1a24] border border-[#2c4457] text-[#8ad1ea] tabular-nums shrink-0">
-              {unlockedInFactionCount}/{totalPlayableInFactionCount}
-            </span>
+            {activeMainTab === 'cards' && (
+              <span className="font-led text-[10px] px-1.5 py-0.5 rounded-[2px] bg-[#0e1a24] border border-[#2c4457] text-[#8ad1ea] tabular-nums shrink-0">
+                {unlockedInFactionCount}/{totalPlayableInFactionCount}
+              </span>
+            )}
+          </div>
+
+          {/* Primary Encyclopedia Section Switcher: Карты | Правила */}
+          <div className="flex items-center gap-1 p-0.5 rounded-[4px] bg-[#090f16] border border-[#293b4d] ml-1 sm:ml-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playUiClick();
+                setActiveMainTab('cards');
+              }}
+              className={`px-2 sm:px-2.5 py-1 rounded-[3px] border flex items-center gap-1 text-[10px] sm:text-xs font-display font-semibold uppercase tracking-[0.05em] transition-colors cursor-pointer whitespace-nowrap ${
+                activeMainTab === 'cards'
+                  ? 'bg-[#17394c] border-[#66d4f5] text-[#f0faff]'
+                  : 'border-transparent text-[#90a6ba] hover:text-[#eef5fb]'
+              }`}
+            >
+              <BookOpen className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span>Карты</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playUiClick();
+                setActiveMainTab('rules');
+              }}
+              className={`px-2 sm:px-2.5 py-1 rounded-[3px] border flex items-center gap-1 text-[10px] sm:text-xs font-display font-semibold uppercase tracking-[0.05em] transition-colors cursor-pointer whitespace-nowrap ${
+                activeMainTab === 'rules'
+                  ? 'bg-[#361c1f] border-[#e3655b] text-[#fdeceb]'
+                  : 'border-transparent text-[#90a6ba] hover:text-[#eef5fb]'
+              }`}
+            >
+              <ShieldAlert className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span>Правила</span>
+            </button>
           </div>
 
           {/* Desktop Faction Tabs */}
-          <div className="hidden lg:flex landscape-sm:hidden items-center gap-1 ml-2">
+          {activeMainTab === 'cards' && (
+          <div className="hidden lg:flex landscape-sm:hidden items-center gap-1 ml-1">
             <button
               type="button"
               onClick={() => switchSide('resistance')}
@@ -234,6 +275,7 @@ export const CardEncyclopedia: React.FC<CardEncyclopediaProps> = ({
               <span className="font-led text-[10px] opacity-80">{cyberAll.length}</span>
             </button>
           </div>
+          )}
         </div>
 
         {(onOpenSettings || onOpenRules) && (
@@ -246,6 +288,14 @@ export const CardEncyclopedia: React.FC<CardEncyclopediaProps> = ({
         )}
       </header>
 
+      {activeMainTab === 'rules' ? (
+        <div className="relative z-10 flex-1 min-h-0 w-full max-w-4xl mx-auto px-2 sm:px-4 py-2 sm:py-3 flex flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 steel-plate rounded-[6px] border border-[#32495f] overflow-hidden flex flex-col">
+            <RulesContent />
+          </div>
+        </div>
+      ) : (
+      <>
       {/* Mobile / Tablet / Landscape 1-Row Faction Bar */}
       <div className="relative z-20 lg:hidden landscape-sm:grid px-2 py-1 landscape-sm:py-0.5 steel-bar border-x-0 border-t-0 border-b-[#2d4052] grid grid-cols-3 gap-1 shrink-0">
         <button
@@ -454,10 +504,18 @@ export const CardEncyclopedia: React.FC<CardEncyclopediaProps> = ({
                     >
                       {card.name}
                     </div>
-                    <div className="font-led text-[10px] text-[#92aac0] tabular-nums">
-                      {isUnlocked
-                        ? `Р:${card.rank} · ⚡${liveInit} · Ур.${st.level}/4`
-                        : `Р:${card.rank} · Закрыта`}
+                    <div className="font-led text-[10px] text-[#92aac0] tabular-nums flex items-center justify-center gap-1.5 flex-wrap">
+                      <span>
+                        {isUnlocked
+                          ? `Р:${card.rank} · ⚡${liveInit} · Ур.${st.level}/4`
+                          : `Р:${card.rank} · Закрыта`}
+                      </span>
+                      {(card.armor ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-0.5 text-[#f7dca8] font-bold">
+                          <Shield className="w-2.5 h-2.5 shrink-0" />
+                          <span>{card.armor}</span>
+                        </span>
+                      )}
                     </div>
                     {isUnlocked && !card.isHiddenSpell && (
                       <div className="w-full h-1 rounded-[2px] bg-[#0a1017] border border-[#223140] overflow-hidden">
@@ -480,6 +538,8 @@ export const CardEncyclopedia: React.FC<CardEncyclopediaProps> = ({
           </div>
         )}
       </div>
+      </>
+      )}
 
       {/* Rich Card Inspection & Upgrade Modal */}
       <CardInspectModal

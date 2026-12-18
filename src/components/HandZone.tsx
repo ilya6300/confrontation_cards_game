@@ -4,7 +4,7 @@ import { getCardById } from '../data/cards';
 import { CardView } from './CardView';
 import { GameButton } from './GameButton';
 import { LedCounter } from './TacticalChrome';
-import { Skull, Eye, ArrowUpDown, Flame, Lock } from 'lucide-react';
+import { Skull, Eye, ArrowUpDown, Flame, Lock, Shield } from 'lucide-react';
 import { getCardBackBySide } from '../data/cardBacks';
 import { getCardBackSkinById } from '../data/cosmetics';
 import { applyCardUpgradeToDefinition, useEconomy } from '../utils/economy';
@@ -640,6 +640,15 @@ export const HandZone: React.FC<HandZoneProps> = ({
                   Р:{inspectedStats.rank} · ⚡{inspectedStats.initiative}
                   {(inspectedCard.dodge ?? 0) > 0 ? ` · ${inspectedStats.dodge}%` : ''}
                 </span>
+                {(inspectedCard.armor ?? 0) > 0 && (
+                  <span
+                    title={`Броня: ${inspectedCard.armor}`}
+                    className="inline-flex items-center gap-0.5 text-[#f7dca8] font-led text-[10px] font-bold shrink-0 tabular-nums"
+                  >
+                    <Shield className="w-2.5 h-2.5 shrink-0" />
+                    <span>{inspectedCard.armor}</span>
+                  </span>
+                )}
                 {inspectedStats.fatigueLevel > 0 && (
                   <span className="inline-flex items-center gap-0.5 text-[#fde68a] font-led text-[10px] font-bold shrink-0">
                     <Flame className="w-2.5 h-2.5 text-[#fbbf24]" />

@@ -3,8 +3,6 @@ import { CardDefinition } from '../types/game';
 import { getCardById, getCardInitiativeForTier } from '../data/cards';
 import {
   Shield,
-  ShieldAlert,
-  Wind,
   ZapOff,
   Ban,
   Skull,
@@ -15,7 +13,6 @@ import {
   ChevronDown,
   RotateCcw,
   BrainCircuit,
-  Flame,
 } from 'lucide-react';
 import { getCardBackBySide } from '../data/cardBacks';
 import { CardArtSyncOverlay, getCardFrameStyle } from './CardArtSyncOverlay';
@@ -227,20 +224,8 @@ export const CardView: React.FC<CardViewProps> = React.memo(({
   const isInitiativeReduced =
     currentInitiative !== undefined && currentInitiative < tierBaseInitiative;
   const displayFatigue = !canonicalCard.isSingleUse ? Math.max(0, fatigueLevel) : 0;
-
-  const canonicalArmor = canonicalCard.armor ?? 0;
   const displayArmor = currentArmor !== undefined ? currentArmor : (card.armor ?? 0);
-  const isArmorTemporarilyStripped =
-    canonicalArmor > 0 && displayArmor === 0 && (card.armor ?? 0) > 0;
-  const isArmorDamaged = canonicalArmor > 0 && displayArmor < canonicalArmor;
-  const showArmorBadge = canonicalArmor > 0 || displayArmor > 0;
-
-  const canonicalDodge = canonicalCard.dodge ?? 0;
   const displayDodge = currentDodge !== undefined ? currentDodge : (card.dodge ?? 0);
-  const isDodgeStripped = canonicalDodge > 0 && displayDodge <= 0;
-  const isDodgeReduced =
-    canonicalDodge > 0 && displayDodge > 0 && displayDodge < canonicalDodge;
-  const showDodgeBadge = canonicalDodge > 0 || displayDodge > 0;
 
   // Unified height-driven responsive sizing; exact 811/1142 aspect ratio for BOTH fronts and backs (zero jump on flip)
   const heightVarClasses: Record<NonNullable<CardViewProps['size']>, string> = {
@@ -365,6 +350,11 @@ export const CardView: React.FC<CardViewProps> = React.memo(({
         useAltArt={useAltArt}
         styleTier={styleTier}
         displayInitiative={displayInitiative}
+        currentArmor={displayArmor}
+        currentDodge={displayDodge}
+        fatigueLevel={displayFatigue}
+        hideTacticalBadges={isDestroyed || isEvacuated}
+        showSecondaryBadges={showStatHints}
       />
       <CardVisualFxOverlay
         side={canonicalCard.side}
@@ -441,92 +431,6 @@ export const CardView: React.FC<CardViewProps> = React.memo(({
           <span className="tabular-nums">{displayInitiative}</span>
         </div>
       )}
-
-      {/* Compact Live Armor, Fatigue & Dodge Tactical Badges (positioned inside lower artwork frame) */}
-      {showStatHints &&
-        (showArmorBadge || showDodgeBadge || displayFatigue > 0) &&
-        !isDestroyed &&
-        !isEvacuated && (
-          <div
-            className={`pointer-events-none absolute left-[9.5%] right-[9.5%] z-20 flex items-center justify-between gap-1 ${
-              isCyber
-                ? 'bottom-[40.0%] left-[10.5%] right-[10.5%]'
-                : 'bottom-[32.6%]'
-            }`}
-          >
-            {showArmorBadge ? (
-              <span
-                title={
-                  displayArmor > 0
-                    ? isArmorDamaged
-                      ? `Броня повреждена: ${displayArmor} из ${canonicalArmor} (навсегда в этой партии)`
-                      : `Броня: ${displayArmor} — обычный удар снимает 1 броню`
-                    : isArmorTemporarilyStripped
-                    ? `Броня временно снята до конца боя (0/${canonicalArmor})`
-                    : `Броня полностью пробита (0/${canonicalArmor}) — уязвима к обычным атакам`
-                }
-                className={`inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-[3px] border font-led font-bold text-[9px] sm:text-[10px] leading-tight tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.92)] ${
-                  displayArmor === 0
-                    ? 'bg-[#281012]/94 border-[#d64a42] text-[#fca5a5]'
-                    : isArmorDamaged
-                    ? 'bg-[#2a1a0d]/94 border-[#e5923e] text-[#fde68a]'
-                    : 'bg-[#111922]/92 border-[#d49a45]/85 text-[#f7dca8]'
-                }`}
-              >
-                {isArmorDamaged ? (
-                  <ShieldAlert className="w-2.5 h-2.5 shrink-0" />
-                ) : (
-                  <Shield className="w-2.5 h-2.5 shrink-0" />
-                )}
-                <span>
-                  {isArmorDamaged ? `${displayArmor}/${canonicalArmor}` : displayArmor}
-                </span>
-              </span>
-            ) : (
-              <span />
-            )}
-
-            {displayFatigue > 0 && (
-              <span
-                title={`Усталость ×${displayFatigue}: −${displayFatigue} к рангу${
-                  canonicalDodge > 0 ? `, −${displayFatigue * 15}% к увороту` : ''
-                } и −${
-                  displayFatigue * 15
-                } к инициативе при выходе подряд. Оставьте карту в руке на 1 ход, чтобы сбросить усталость.`}
-                className="inline-flex items-center gap-0.5 px-1 py-[1px] rounded-[3px] border border-[#f59e0b]/85 bg-[#291709]/94 text-[#fde68a] font-led font-bold text-[8px] sm:text-[10px] leading-tight tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.92)]"
-              >
-                <Flame className="w-2.5 h-2.5 text-[#fbbf24] shrink-0" />
-                <span>Уст×{displayFatigue}</span>
-              </span>
-            )}
-
-            {showDodgeBadge ? (
-              <span
-                title={
-                  isDodgeReduced
-                    ? `Уворот снижен из-за усталости: ${displayDodge}% (базовый ${canonicalDodge}%)`
-                    : displayDodge > 0
-                    ? `Уворот: ${displayDodge}% от обычных атак`
-                    : displayFatigue > 0 && !isDisabled
-                    ? `Уворот снижен до 0% из-за усталости (базовый ${canonicalDodge}%)`
-                    : 'Уворот снят (0%) — карта не может уклоняться'
-                }
-                className={`inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-[3px] border font-led font-bold text-[9px] sm:text-[10px] leading-tight tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.92)] ${
-                  isDodgeStripped
-                    ? 'bg-[#1c1614]/92 border-[#756861] text-[#b8aca4] line-through'
-                    : isDodgeReduced
-                    ? 'bg-[#25132b]/94 border-[#f59e0b]/85 text-[#fde68a]'
-                    : 'bg-[#1b1229]/92 border-[#9f75e8]/85 text-[#e9d5ff]'
-                }`}
-              >
-                <Wind className="w-2.5 h-2.5 shrink-0" />
-                <span>{displayDodge}%</span>
-              </span>
-            ) : (
-              <span />
-            )}
-          </div>
-        )}
 
       {/* Battle Initiative Order Badge (#1..#6) */}
       {turnOrderNumber !== undefined && size === 'battle' && (

@@ -49,11 +49,12 @@ import { CardView } from './CardView';
 import { CardSkinCarousel } from './CardSkinCarousel';
 import { GameButton } from './GameButton';
 import { CornerRivets } from './TacticalChrome';
+import { HoloPodium3D } from './HoloPodium3D';
 import { PetAvatar, PetHoloPodium } from './PetAvatar';
 import { ProfileFrameAvatar } from './ProfileFrameAvatar';
 import { AmethystIcon, CreditHoloIcon } from './CurrencyIcons';
 import { sound } from '../utils/sound';
-import dailyChestIconImg from '../assets/images/daily_chest_icon_1796507673438.jpg';
+import dailyChestCutoutImg from '../assets/images/daily_chest_cutout.png';
 import earthChestIconImg from '../assets/images/chest_faction_earth_1797110303809.jpg';
 import darkChestIconImg from '../assets/images/chest_faction_dark_1797110303689.jpg';
 import cyberChestIconImg from '../assets/images/chest_faction_cyber_1797110304789.jpg';
@@ -343,64 +344,58 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
 
   const dailyShowcaseOffers = getDailyShowcaseOffers(economy);
 
-  const handleOpenChest = (useAmethystSkip = false) => {
+  const handleOpenChest = async (useAmethystSkip = false) => {
     if (isOpeningChest) return;
     if (!isChestReady && !useAmethystSkip) return;
     if (useAmethystSkip && economy.amethysts < CHEST_SKIP_AMETHYST_COST) return;
 
     sound.playUiClick();
-    setIsOpeningChest(true);
     setChestReward(null);
-    window.setTimeout(async () => {
-      if (getAuthToken()) {
-        try {
-          const res = await openSupplyChestOnServer(useAmethystSkip);
-          setIsOpeningChest(false);
-          if (res.ok && res.result) {
-            sound.playChestOpen();
-            setChestReward(res.result);
-          }
-        } catch {
-          setIsOpeningChest(false);
+    if (getAuthToken()) {
+      setIsOpeningChest(true);
+      try {
+        const res = await openSupplyChestOnServer(useAmethystSkip);
+        if (res.ok && res.result) {
+          sound.playChestOpen();
+          setChestReward(res.result);
         }
-        return;
+      } finally {
+        setIsOpeningChest(false);
       }
-      const res = openSupplyChest(useAmethystSkip);
-      setIsOpeningChest(false);
-      if (res.ok && res.result) {
-        sound.playChestOpen();
-        setChestReward(res.result);
-      }
-    }, 620);
+      return;
+    }
+
+    const res = openSupplyChest(useAmethystSkip);
+    if (res.ok && res.result) {
+      sound.playChestOpen();
+      setChestReward(res.result);
+    }
   };
 
-  const handleOpenFactionChest = (side: CardSide) => {
+  const handleOpenFactionChest = async (side: CardSide) => {
     if (isOpeningChest || economy.amethysts < FACTION_CHEST_AMETHYST_COST)
       return;
     sound.playUiClick();
-    setIsOpeningChest(true);
     setChestReward(null);
-    window.setTimeout(async () => {
-      if (getAuthToken()) {
-        try {
-          const res = await openFactionChestOnServer(side);
-          setIsOpeningChest(false);
-          if (res.ok && res.result) {
-            sound.playChestOpen();
-            setChestReward(res.result);
-          }
-        } catch {
-          setIsOpeningChest(false);
+    if (getAuthToken()) {
+      setIsOpeningChest(true);
+      try {
+        const res = await openFactionChestOnServer(side);
+        if (res.ok && res.result) {
+          sound.playChestOpen();
+          setChestReward(res.result);
         }
-        return;
+      } finally {
+        setIsOpeningChest(false);
       }
-      const res = openFactionSupplyChest(side);
-      setIsOpeningChest(false);
-      if (res.ok && res.result) {
-        sound.playChestOpen();
-        setChestReward(res.result);
-      }
-    }, 520);
+      return;
+    }
+
+    const res = openFactionSupplyChest(side);
+    if (res.ok && res.result) {
+      sound.playChestOpen();
+      setChestReward(res.result);
+    }
   };
 
   const handleBuyAmethystPack = (packId: string) => {
@@ -553,9 +548,9 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
             </h2>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Credits Chip */}
-            <div className="h-8 sm:h-9 landscape-sm:h-7 rounded-[4px] bg-[#0b131c] border border-[#304e66] flex items-stretch overflow-hidden">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {/* Credits Chip (Frameless) */}
+            <div className="h-8 sm:h-9 landscape-sm:h-7 rounded-[4px] hover:bg-white/5 transition-colors flex items-center">
               <button
                 type="button"
                 onClick={() => {
@@ -563,7 +558,7 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                   setActiveSection('supply');
                 }}
                 title="Кредиты снабжения"
-                className="flex items-center gap-1.5 px-2 sm:px-2.5 text-[#eef6fc] cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1.5 px-1.5 text-[#eef6fc] cursor-pointer whitespace-nowrap"
               >
                 <CreditHoloIcon className="w-3.5 h-2.5 sm:w-4 sm:h-3 shrink-0" />
                 <span className="font-led text-[11px] sm:text-xs font-bold tabular-nums">
@@ -577,14 +572,14 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                   setActiveSection('supply');
                 }}
                 aria-label="Перейти к снабжению"
-                className="px-1.5 sm:px-2 border-l border-[#294257] bg-[#13212e] hover:bg-[#1b3042] text-[#9de6fc] text-xs font-bold cursor-pointer"
+                className="px-1 text-[#9de6fc] hover:text-white text-xs sm:text-sm font-bold cursor-pointer"
               >
                 +
               </button>
             </div>
 
-            {/* Amethysts Chip */}
-            <div className="h-8 sm:h-9 landscape-sm:h-7 rounded-[4px] bg-[#120d1d] border border-[#593880] flex items-stretch overflow-hidden">
+            {/* Amethysts Chip (Frameless) */}
+            <div className="h-8 sm:h-9 landscape-sm:h-7 rounded-[4px] hover:bg-white/5 transition-colors flex items-center">
               <button
                 type="button"
                 onClick={() => {
@@ -592,7 +587,7 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                   setShowAmethystModal(true);
                 }}
                 title="Аметисты · Пополнить"
-                className="flex items-center gap-1.5 px-2 sm:px-2.5 text-[#f3e8ff] cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1.5 px-1.5 text-[#f3e8ff] cursor-pointer whitespace-nowrap"
               >
                 <AmethystIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                 <span className="font-led text-[11px] sm:text-xs font-bold tabular-nums">
@@ -606,7 +601,7 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                   setShowAmethystModal(true);
                 }}
                 aria-label="Пополнить аметисты"
-                className="px-1.5 sm:px-2 border-l border-[#472b66] bg-[#1e1530] hover:bg-[#2a1d44] text-[#d8b4fe] text-xs font-bold cursor-pointer"
+                className="px-1 text-[#d8b4fe] hover:text-white text-xs sm:text-sm font-bold cursor-pointer"
               >
                 +
               </button>
@@ -759,25 +754,29 @@ export const SupplyShopModal: React.FC<SupplyShopModalProps> = ({
                           );
                         })()
                       ) : (
-                        <div className="relative flex flex-col items-center">
-                          <div
-                            aria-hidden="true"
-                            className="absolute -bottom-1.5 w-20 sm:w-28 h-3 rounded-full bg-[#38bdf8]/40 blur-md"
-                          />
-                          <div
-                            className={`w-16 h-16 sm:w-24 sm:h-24 md:w-28 md:h-28 landscape-sm:w-20 landscape-sm:h-20 rounded-[8px] p-[2px] bg-gradient-to-b from-[#f4c27a] via-[#8b5a24] to-[#291a0a] shadow-[0_10px_26px_rgba(0,0,0,0.8)] transition-transform duration-300 ${
-                              isOpeningChest
-                                ? 'scale-105 animate-bounce'
-                                : isChestReady
-                                ? 'hover:scale-105'
-                                : 'opacity-80'
-                            }`}
-                          >
+                        <div className="relative flex flex-col items-center justify-end select-none">
+                          {/* Frameless Chest Cutout */}
+                          <div className="relative z-10 -mb-7 sm:-mb-9 landscape-sm:-mb-6">
                             <img
-                              src={dailyChestIconImg}
+                              src={dailyChestCutoutImg}
                               alt="Контейнер снабжения"
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover rounded-[6px]"
+                              draggable={false}
+                              className={`w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36 landscape-sm:w-24 landscape-sm:h-24 object-contain select-none pointer-events-none ${
+                                isChestReady ? '' : 'opacity-85'
+                              }`}
+                              style={{
+                                filter: isChestReady
+                                  ? 'drop-shadow(0 8px 14px rgba(0,0,0,0.8)) drop-shadow(0 0 10px rgba(52,211,153,0.45))'
+                                  : 'drop-shadow(0 8px 14px rgba(0,0,0,0.8)) drop-shadow(0 0 8px rgba(244,194,122,0.28))',
+                              }}
+                            />
+                          </div>
+
+                          {/* 3D Holographic Emitter Pedestal (same as PetHoloPodium) */}
+                          <div className="relative z-0 -mt-1">
+                            <HoloPodium3D
+                              beamColor={isChestReady ? '#34d399' : '#f4c27a'}
+                              compact
                             />
                           </div>
                         </div>

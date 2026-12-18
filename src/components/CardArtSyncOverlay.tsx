@@ -1,4 +1,5 @@
 import React from 'react';
+import { Shield, ShieldAlert, Wind, Flame } from 'lucide-react';
 import { CardDefinition } from '../types/game';
 import { CARD_TYPE_NAMES } from '../data/cards';
 
@@ -116,7 +117,7 @@ const ART_SYNC_OVERRIDES: Record<string, SyncMask> = {
   priest: { name: true, rank: true, initiative: true, typeLabel: true, description: true, isBlankTemplate: true },
   sniper: { rank: true, description: true },
   scientist: { name: true, rank: true, initiative: true, typeLabel: true, description: true, isBlankTemplate: true },
-  tank: { initiative: true },
+  tank: { rank: true, initiative: true, description: true },
   seer: { description: true },
   artillery: { initiative: true, description: true },
   drone_squad: { description: true },
@@ -126,11 +127,11 @@ const ART_SYNC_OVERRIDES: Record<string, SyncMask> = {
   medic: { rank: true },
   jammer: { description: true },
   prayer: { initiative: true, description: true },
-  reserves: { description: true },
+  reserves: { rank: true, initiative: true, description: true },
   abnormal_lightning: { description: true },
   rabid_dogs: { name: true, rank: true, initiative: true, typeLabel: true, description: true, isBlankTemplate: true },
   vampire: { description: true },
-  demon: { description: true },
+  demon: { rank: true, initiative: true, description: true },
   zombie: { rank: true, description: true },
   necromancer: { initiative: true, description: true },
   ghost: { rank: true, typeLabel: true, description: true },
@@ -140,7 +141,8 @@ const ART_SYNC_OVERRIDES: Record<string, SyncMask> = {
   conjurer: { initiative: true, description: true },
   dark_sapper: { initiative: true, description: true },
   ball_lightning: { initiative: true, description: true },
-  stone_golem: { description: true },
+  stone_golem: { initiative: true, description: true },
+  gargoyle: { name: true, initiative: true, description: true },
   witch: { initiative: true },
   great_terror: { initiative: true },
   energy_storm: { name: true, initiative: true, description: true },
@@ -196,6 +198,11 @@ interface CardArtSyncOverlayProps {
   useAltArt?: boolean;
   styleTier?: number;
   displayInitiative?: number;
+  currentArmor?: number;
+  currentDodge?: number;
+  fatigueLevel?: number;
+  hideTacticalBadges?: boolean;
+  showSecondaryBadges?: boolean;
 }
 
 export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
@@ -204,6 +211,11 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
   useAltArt = false,
   styleTier = 0,
   displayInitiative,
+  currentArmor,
+  currentDodge,
+  fatigueLevel = 0,
+  hideTacticalBadges = false,
+  showSecondaryBadges = true,
 }) => {
   const baseMask = ART_SYNC_OVERRIDES[card.id];
   const liveInitiative = displayInitiative ?? card.initiative;
@@ -225,7 +237,32 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
         initiative: needsInitiativeSync,
       }
     : undefined;
-  if (!mask) return null;
+
+  const canonicalArmor = card.armor ?? 0;
+  const displayArmor = currentArmor !== undefined ? currentArmor : canonicalArmor;
+  const isArmorTemporarilyStripped =
+    canonicalArmor > 0 && displayArmor === 0 && canonicalArmor > 0;
+  const isArmorDamaged = canonicalArmor > 0 && displayArmor < canonicalArmor;
+  const showArmorBadge = !hideTacticalBadges && (canonicalArmor > 0 || displayArmor > 0);
+
+  const canonicalDodge = card.dodge ?? 0;
+  const displayDodge = currentDodge !== undefined ? currentDodge : canonicalDodge;
+  const isDodgeStripped = canonicalDodge > 0 && displayDodge <= 0;
+  const isDodgeReduced =
+    canonicalDodge > 0 && displayDodge > 0 && displayDodge < canonicalDodge;
+  const showDodgeBadge =
+    !hideTacticalBadges &&
+    showSecondaryBadges &&
+    (canonicalDodge > 0 || displayDodge > 0);
+
+  const displayFatigue =
+    !hideTacticalBadges && showSecondaryBadges && !card.isSingleUse
+      ? Math.max(0, fatigueLevel)
+      : 0;
+
+  if (!mask && !showArmorBadge && !showDodgeBadge && displayFatigue === 0) {
+    return null;
+  }
 
   const isDarkSide = card.side === 'dark_side';
   const isCyber = card.side === 'cyber_aliens';
@@ -258,7 +295,7 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
     ? 'left-[23.5%] right-[25.5%] top-[5.0%] h-[9.2%] bg-gradient-to-b from-[#111822]/92 via-[#0b1119]/94 to-[#070b11]/95 border border-white/15 shadow-[0_3px_10px_rgba(0,0,0,0.9)]'
     : isCyber
     ? 'left-[25.5%] right-[25.5%] top-[6.0%] h-[7.1%]'
-    : mask.isBlankTemplate
+    : mask?.isBlankTemplate
     ? isDarkSide
       ? 'left-[23.8%] right-[26.8%] top-[5.8%] h-[11.0%]'
       : 'left-[23.2%] right-[26.8%] top-[4.5%] h-[10.8%]'
@@ -272,7 +309,7 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
     ? 'left-[6.8%] top-[4.8%] w-[14.0%] h-[10.4%] bg-[#0c1118]/92 border border-white/25 shadow-[inset_0_2px_6px_rgba(0,0,0,0.95),0_4px_12px_rgba(0,0,0,0.8)]'
     : isCyber
     ? 'left-[7.7%] top-[5.6%] w-[14.4%] h-[10.7%]'
-    : mask.isBlankTemplate
+    : mask?.isBlankTemplate
     ? isDarkSide
       ? 'left-[8.4%] top-[7.3%] w-[11.2%] h-[8.3%]'
       : 'left-[8.4%] top-[5.8%] w-[11.2%] h-[8.2%]'
@@ -290,7 +327,7 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
     ? 'right-[6.8%] top-[5.2%] w-[16.4%] h-[8.8%] bg-[#0c1118]/92 border border-white/25 shadow-[inset_0_2px_6px_rgba(0,0,0,0.95),0_4px_12px_rgba(0,0,0,0.8)]'
     : isCyber
     ? 'right-[8.25%] top-[6.35%] w-[12.5%] h-[9.0%]'
-    : mask.isBlankTemplate
+    : mask?.isBlankTemplate
     ? isDarkSide
       ? 'right-[8.8%] top-[7.6%] w-[16.0%] h-[7.0%]'
       : 'right-[8.6%] top-[6.2%] w-[16.0%] h-[7.4%]'
@@ -310,7 +347,7 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
     ? 'left-[22%] right-[22%] bottom-[26.8%] h-[4.8%] bg-[#0c1219]/92 border border-white/15 shadow-[0_2px_8px_rgba(0,0,0,0.9)]'
     : isCyber
     ? 'left-[26.5%] right-[26.5%] bottom-[32.5%] h-[3.6%]'
-    : mask.isBlankTemplate
+    : mask?.isBlankTemplate
     ? isDarkSide
       ? 'left-[22%] right-[22%] bottom-[27.6%] h-[4.8%]'
       : 'left-[20%] right-[20%] bottom-[27.2%] h-[4.8%]'
@@ -322,7 +359,7 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
     ? 'left-[8.2%] right-[8.2%] bottom-[5.4%] h-[19.8%] px-[3.6%] bg-gradient-to-b from-[#0b1017]/94 via-[#080c12]/96 to-[#05080c]/98 border border-white/15 shadow-[inset_0_2px_8px_rgba(0,0,0,0.95)]'
     : isCyber
     ? 'left-[9.5%] right-[9.5%] bottom-[9.8%] h-[18.5%] px-[3.6%]'
-    : mask.isBlankTemplate
+    : mask?.isBlankTemplate
     ? isDarkSide
       ? 'left-[9.5%] right-[9.5%] bottom-[5.8%] h-[18.2%] px-[3.8%]'
       : 'left-[9.0%] right-[9.0%] bottom-[5.8%] h-[19.8%] px-[3.6%]'
@@ -338,7 +375,7 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
       }`}
     >
       {/* Synced Top-Center Title Banner */}
-      {mask.name && (
+      {mask?.name && (
         <div
           className={`absolute flex items-center justify-center text-center overflow-hidden rounded-[4px] px-[1.8%] ${nameBoxClass}`}
         >
@@ -357,7 +394,7 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
       )}
 
       {/* Synced Top-Left Rank LED Dial (calibrated per faction bezel geometry) */}
-      {mask.rank && (
+      {mask?.rank && (
         <div
           className={`absolute rounded-full flex items-center justify-center font-led font-extrabold tabular-nums ${
             isGoldTier
@@ -374,7 +411,7 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
       )}
 
       {/* Synced Top-Right Initiative LED Window */}
-      {mask.initiative && (
+      {mask?.initiative && (
         <div
           className={`absolute rounded-[5px] flex items-center justify-center font-led font-extrabold tabular-nums ${
             isGoldTier
@@ -409,7 +446,7 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
       )}
 
       {/* Subtle Stat Labels beneath bezels on Resistance / Dark Side / Alt-Art blank cutouts */}
-      {mask.isBlankTemplate && (!isCyber || useAltArt) && (
+      {mask?.isBlankTemplate && (!isCyber || useAltArt) && (
         <>
           <div
             className={`absolute font-sans font-semibold uppercase tracking-[0.04em] text-[#b9ab97] [text-shadow:0_1px_2px_rgba(0,0,0,0.95)] text-center ${
@@ -438,8 +475,69 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
         </>
       )}
 
+      {/* Unified Armor, Fatigue & Dodge Tactical Badges inside lower artwork frame */}
+      {(showArmorBadge || showDodgeBadge || displayFatigue > 0) && (
+        <div
+          className={`pointer-events-none absolute z-20 flex items-center justify-between gap-1 ${
+            isCyber && !useAltArt
+              ? 'bottom-[40.0%] left-[10.5%] right-[10.5%]'
+              : 'bottom-[32.6%] left-[9.5%] right-[9.5%]'
+          }`}
+        >
+          {showArmorBadge ? (
+            <span
+              title={`Броня: ${isArmorDamaged ? `${displayArmor}/${canonicalArmor}` : displayArmor}`}
+              className={`card-sync-tactical-badge inline-flex items-center rounded-[3px] border font-led font-bold tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.94)] ${
+                displayArmor === 0
+                  ? 'bg-[#281012]/94 border-[#d64a42] text-[#fca5a5]'
+                  : isArmorDamaged
+                  ? 'bg-[#2a1a0d]/94 border-[#e5923e] text-[#fde68a]'
+                  : isArmorTemporarilyStripped
+                  ? 'bg-[#281012]/94 border-[#d64a42] text-[#fca5a5]'
+                  : 'bg-[#111922]/94 border-[#d49a45]/90 text-[#f7dca8]'
+              }`}
+            >
+              {isArmorDamaged ? (
+                <ShieldAlert className="shrink-0" />
+              ) : (
+                <Shield className="shrink-0" />
+              )}
+              <span>
+                {isArmorDamaged ? `${displayArmor}/${canonicalArmor}` : displayArmor}
+              </span>
+            </span>
+          ) : (
+            <span />
+          )}
+
+          {displayFatigue > 0 && (
+            <span className="card-sync-tactical-badge inline-flex items-center rounded-[3px] border border-[#f59e0b]/85 bg-[#291709]/94 text-[#fde68a] font-led font-bold tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.92)]">
+              <Flame className="text-[#fbbf24] shrink-0" />
+              <span>Уст×{displayFatigue}</span>
+            </span>
+          )}
+
+          {showDodgeBadge ? (
+            <span
+              className={`card-sync-tactical-badge inline-flex items-center rounded-[3px] border font-led font-bold tabular-nums shadow-[0_2px_8px_rgba(0,0,0,0.92)] ${
+                isDodgeStripped
+                  ? 'bg-[#1c1614]/92 border-[#756861] text-[#b8aca4] line-through'
+                  : isDodgeReduced
+                  ? 'bg-[#25132b]/94 border-[#f59e0b]/85 text-[#fde68a]'
+                  : 'bg-[#1b1229]/92 border-[#9f75e8]/85 text-[#e9d5ff]'
+              }`}
+            >
+              <Wind className="shrink-0" />
+              <span>{displayDodge}%</span>
+            </span>
+          ) : (
+            <span />
+          )}
+        </div>
+      )}
+
       {/* Synced Type Line Bar */}
-      {mask.typeLabel && (
+      {mask?.typeLabel && (
         <div
           className={`absolute rounded-[3px] flex items-center justify-center text-center overflow-hidden ${typeBarClass}`}
         >
@@ -454,7 +552,7 @@ export const CardArtSyncOverlay: React.FC<CardArtSyncOverlayProps> = ({
       )}
 
       {/* Synced Bottom Recessed Description Plate */}
-      {mask.description && (
+      {mask?.description && (
         <div
           className={`absolute rounded-[3px] py-[1.2%] flex items-center justify-center text-center overflow-hidden ${descBoxClass}`}
         >

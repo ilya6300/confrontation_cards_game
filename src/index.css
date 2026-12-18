@@ -1418,6 +1418,16 @@
   line-height: 0.94;
   text-wrap: balance;
 }
+.card-sync-tactical-badge {
+  font-size: clamp(9px, 6.4cqw, 14px);
+  line-height: 1.1;
+  padding: 0.2em 0.44em;
+  gap: 0.26em;
+}
+.card-sync-tactical-badge svg {
+  width: 1em;
+  height: 1em;
+}
 
 .inspect-card-select {
   width: min(90vw, calc(64dvh * 811 / 1142));

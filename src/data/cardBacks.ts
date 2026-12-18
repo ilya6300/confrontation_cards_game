@@ -1,6 +1,6 @@
 import { CardSide } from '../types/game';
-import resistanceCardBackImg from '../assets/images/resistance_card_back_1795176355731.jpg';
-import darkSideCardBackImg from '../assets/images/dark_side_card_back_1795176356295.jpg';
+import resistanceCardBackImg from '../assets/images/resistance_card_back_seamless_1795180642698.jpg';
+import darkSideCardBackImg from '../assets/images/dark_side_card_back_seamless_1795180642859.jpg';
 import cyberAliensCardBackImg from '../assets/images/cyber_card_back_1796303691335.jpg';
 import mysteryCardBackImg from '../assets/images/mystery_card_back_1796303693072.jpg';
 

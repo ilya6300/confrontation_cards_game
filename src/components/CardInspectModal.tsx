@@ -216,11 +216,11 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
     : 0;
 
   const hasBattleBadges = Boolean(
-    (showStatHints &&
-      (showArmorBadge ||
-        showDodgeBadge ||
-        liveFatigue > 0 ||
-        (battleStatus && (isRankReduced || isInitiativeReduced)))) ||
+    showArmorBadge ||
+      (showStatHints &&
+        (showDodgeBadge ||
+          liveFatigue > 0 ||
+          (battleStatus && (isRankReduced || isInitiativeReduced)))) ||
       (battleStatus &&
         (battleStatus.protectedAgainst.length > 0 ||
           battleStatus.isHypnotized ||
@@ -299,6 +299,10 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
                     useAltArt={useAltArt}
                     styleTier={effectiveTier}
                     displayInitiative={liveDisplayInitiative}
+                    currentArmor={liveArmor}
+                    currentDodge={liveDodge}
+                    fatigueLevel={liveFatigue}
+                    showSecondaryBadges={showStatHints}
                   />
                   <CardVisualFxOverlay
                     side={canonicalCard.side}
@@ -320,6 +324,25 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
                 <div className="font-display text-xs sm:text-sm font-bold text-[#eef5fb] truncate">
                   {previewSkin.title}
                 </div>
+                {(showArmorBadge || showDodgeBadge) && (
+                  <div className="flex items-center justify-center gap-2 pt-0.5 text-[10px] sm:text-[11px] font-led font-bold tabular-nums">
+                    {showArmorBadge && (
+                      <span
+                        title={`Броня: ${liveArmor}`}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] bg-[#111922]/90 border border-[#d49a45]/75 text-[#f7dca8]"
+                      >
+                        <Shield className="w-3 h-3 shrink-0" />
+                        <span>{liveArmor}</span>
+                      </span>
+                    )}
+                    {showDodgeBadge && (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] bg-[#1b1229]/90 border border-[#9f75e8]/75 text-[#e9d5ff]">
+                        <Wind className="w-3 h-3 shrink-0" />
+                        <span>Уворот {liveDodge}%</span>
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -483,8 +506,9 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
                 {ownerLabel}
               </span>
             )}
-            {showStatHints && showArmorBadge && (
+            {showArmorBadge && (
               <span
+                title={`Броня: ${liveArmor}/${Math.max(canonicalArmor, liveArmor)}`}
                 className={`inline-flex items-center gap-1 font-semibold ${
                   liveArmor === 0
                     ? 'text-[#fca5a5]'
@@ -499,7 +523,7 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
                   <Shield className="w-3 h-3" />
                 )}
                 <span>
-                  Броня {liveArmor}/{Math.max(canonicalArmor, liveArmor)}
+                  {liveArmor}/{Math.max(canonicalArmor, liveArmor)}
                 </span>
               </span>
             )}
@@ -608,9 +632,17 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
             />
             <CardArtSyncOverlay
               card={canonicalCard}
+              muted={Boolean(battleStatus?.isDestroyed || battleStatus?.isEvacuated)}
               useAltArt={useAltArt}
               styleTier={effectiveTier}
               displayInitiative={liveDisplayInitiative}
+              currentArmor={liveArmor}
+              currentDodge={liveDodge}
+              fatigueLevel={liveFatigue}
+              hideTacticalBadges={Boolean(
+                battleStatus?.isDestroyed || battleStatus?.isEvacuated
+              )}
+              showSecondaryBadges={showStatHints}
             />
             <CardVisualFxOverlay
               side={canonicalCard.side}

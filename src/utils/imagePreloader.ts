@@ -40,7 +40,7 @@ import menuModeMayhemImg from '../assets/images/menu_mode_mayhem_1796506332919.j
 import menuModeDeckImg from '../assets/images/menu_mode_deck_1796506333154.jpg';
 import trainingMentorImg from '../assets/images/mentor_church_warrior_1796413428927.jpg';
 import shopPackIconImg from '../assets/images/shop_pack_icon_1796507672879.jpg';
-import dailyChestIconImg from '../assets/images/daily_chest_icon_1796507673438.jpg';
+import dailyChestIconImg from '../assets/images/daily_chest_cutout.png';
 import { CardDefinition } from '../types/game';
 
 /**

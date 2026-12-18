@@ -1554,12 +1554,25 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                         className="pointer-events-none absolute inset-x-0 bottom-0 h-3 bg-gradient-to-t from-[#07090d]/90 via-[#07090d]/40 to-transparent"
                       />
 
-                      {/* Ready to Upgrade Indicator */}
-                      {canUpgrade && (
-                        <div className="pointer-events-none absolute bottom-1 left-1.5 z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] bg-[#0a2b1e]/95 border border-[#34d399] text-[#a7f3d0] text-[9px] sm:text-[10px] font-led font-bold shadow-[0_0_10px_rgba(52,211,153,0.4)]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#34d399] animate-pulse" />
-                          <ArrowUp className="w-2.5 h-2.5 stroke-[2.8]" />
-                          <span>{st.copies}/{req}</span>
+                      {/* Armor / Ready-to-Upgrade Left Indicators */}
+                      {(canUpgrade || (card.armor ?? 0) > 0) && (
+                        <div className="pointer-events-none absolute bottom-1 left-1.5 z-10 flex items-center gap-1">
+                          {(card.armor ?? 0) > 0 && (
+                            <div
+                              title={`Броня: ${card.armor}`}
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[3px] bg-[#111922]/94 border border-[#d49a45]/90 text-[#f7dca8] text-[9px] sm:text-[10px] font-led font-bold shadow-[0_2px_8px_rgba(0,0,0,0.9)] tabular-nums"
+                            >
+                              <Shield className="w-2.5 h-2.5 shrink-0" />
+                              <span>{card.armor}</span>
+                            </div>
+                          )}
+                          {canUpgrade && (
+                            <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] bg-[#0a2b1e]/95 border border-[#34d399] text-[#a7f3d0] text-[9px] sm:text-[10px] font-led font-bold shadow-[0_0_10px_rgba(52,211,153,0.4)]">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#34d399] animate-pulse" />
+                              <ArrowUp className="w-2.5 h-2.5 stroke-[2.8]" />
+                              <span>{st.copies}/{req}</span>
+                            </div>
+                          )}
                         </div>
                       )}
 
